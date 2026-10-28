@@ -33,7 +33,7 @@ object PopupBlocker {
     // "点换场景没反应"）。含此标题的浮层整层放行。
     private val WHITELIST_KEYWORDS = arrayOf("切换场景")
 
-    private fun containsWhitelist(view: View?): Boolean = try {
+    fun containsWhitelist(view: View?): Boolean = try {  // R361：改 public，挂载预隐藏路径复用
         containsKeyword(view, WHITELIST_KEYWORDS)
     } catch (_: Exception) {
         false

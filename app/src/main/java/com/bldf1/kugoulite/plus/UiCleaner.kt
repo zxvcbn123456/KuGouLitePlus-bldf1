@@ -3285,6 +3285,7 @@ object UiCleaner {
         // 循环体只剩纯字符串匹配。
         if (textView != null && text != null && TEXT_RULES.isNotEmpty()
             && !isInSettingsPage(textView)   // ⭐ R264：设置页不净化（文本挂载路径）
+            && !PopupBlocker.containsWhitelist(textView)  // ⭐ R361：换场景面板豁免（卡片带「限免」标签，见 R158；面板走 addView 路径时 Dialog 白名单盖不到）
         ) {
             val t0 = text
             if (mayBePromo(t0) && !isOwn) {
