@@ -213,8 +213,22 @@ object NetCapture {
         val http11 = protoCls.getField("HTTP_1_1").get(null)
         val mediaType = mediaCls.getMethod("parse", String::class.java)
             .invoke(null, "application/json; charset=utf-8")
+        // ⭐ R364：GDT SDK（sdkreport.e.qq.com / us.l.qq.com / gdt.qq.com）的假响应
+        // 从 "{}" 改为 {"ret":0}——GDT 的上报/初始化接口以 ret 字段判定成败，
+        // "{}" 缺 ret 会被解析为失败 ⇒ SDK 首次初始化失败并缓存 ⇒
+        // 换场景面板（CDPlayerChangeModeDialog，内容卡为 GDT「限免」推广）
+        // 的 Dialog.show() 被宿主静默跳过 ⇒ 面板弹不出（OPPO/小米差异实锤：
+        // 小米 SDK 在拦截生效前已初始化成功缓存）。其余域名的空响应维持 "{}"。
+        val urlStr = try {
+            request.javaClass.getMethod("url").invoke(request).toString()
+        } catch (_: Throwable) {
+            ""
+        }
+        val isGdt = urlStr.contains("qq.com", ignoreCase = true) ||
+            urlStr.contains("gdt", ignoreCase = true)
+        val bodyStr = if (isGdt) "{\"ret\":0}" else "{}"
         val body = respBodyCls.getMethod("create", mediaCls, String::class.java)
-            .invoke(null, mediaType, "{}")
+            .invoke(null, mediaType, bodyStr)
         val b = builderCls.getConstructor().newInstance()
         builderCls.getMethod("request", reqCls).invoke(b, request)
         builderCls.getMethod("protocol", protoCls).invoke(b, http11)

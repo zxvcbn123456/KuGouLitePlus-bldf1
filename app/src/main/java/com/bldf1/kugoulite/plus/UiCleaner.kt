@@ -4217,6 +4217,12 @@ object UiCleaner {
             target.visibility = View.GONE
             if (!isInSettingsPage(target)) hiddenByUs[target] = rule
             invisibleHides[target] = false
+            // ⭐ R363 诊断：GONE 动作留痕（此前 id 路径的挂载隐藏多数无日志，
+            // 换场景面板被藏时无迹可查）。src=调用来源（selfId/mount-text/selfPlus）。
+            ModuleLog.log(
+                "UI净化[${rule.name}] GONE($src): ${target.javaClass.simpleName}" +
+                    " id=${resourceName(target) ?: "-"} ${target.width}x${target.height}"
+            )
             // ⭐ R85「alpha 保险」：宿主会通过我们没覆盖的路径把已隐藏的视图**复活**。
             //   真机实锤（播放页书签槽）：预隐藏在尺寸 0 时就成功了（R82 的功劳），
             //   但 ~343ms 后宿主把**同一实例**复活并画出（已绘制=是 严格=是 129x120），

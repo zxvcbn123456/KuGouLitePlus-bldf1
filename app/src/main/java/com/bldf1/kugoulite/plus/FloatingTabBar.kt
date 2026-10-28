@@ -1317,6 +1317,12 @@ internal object FloatingTabBar {
         val cover = pageId.startsWith("frag:") ||
             pageId in SECONDARY_PAGE_IDS ||
             (stack != null && overlayCovering(stack))
+        // ⭐ R362c（诊断实验）：**播放页整个跳过 updateOverlayHidden**——
+        // R362 只停了 R326/R328 的藏动作，但 !cover 分支的「恢复胶囊+点亮
+        // 祖父+reattachWheel」仍在播放页每帧执行（syncPageId 也调 reattachWheel）。
+        // OPPO 实锤换场景面板仍不弹。全跳过 = 最小化模块在播放页的 View 操作，
+        // 若面板能弹 → 模块 View 操作是根因；若仍不弹 → 转向宿主侧。
+        if (pageId == "player") return
         // R198（方案A：保持原生）：二级页**不再隐藏胶囊**。
         // 原生状态下二级页底部本来就带完整胶囊（发现 + 转盘 + 我的），
         // 我们之前"隐藏胶囊 + 把转盘摘到 DecorView 重新定位"属于多余改造，
@@ -1389,7 +1395,11 @@ internal object FloatingTabBar {
         }
         // R326：二级页只留中间那颗转盘 —— 转盘摘出后把本体藏掉（原生也是如此）。
         // 播放页（FragmentViewPlayer3）有全屏大唱片，转盘已 reattach，本体同样藏。
-        if (bar.visibility != View.INVISIBLE) bar.visibility = View.INVISIBLE
+        // ⭐ R362：**播放页跳过 R326/R328**——「藏本体+藏 fv5 祖父」在播放页
+        // 每帧执行（updateOverlayHidden 无条件走到底），若换场景面板恰好挂在
+        // fv5 承载层里，会被一起藏掉 → 面板弹不出（OPPO 实锤：小米同代码
+        // 正常、OPPO 不弹，差异待查，但先停掉播放页的这两个藏动作验证）。
+        if (pageId == "player") return
         // R328（修正）：dump 实测 fki 是 fv5 的**子**（之前"平级"是误读——它占满 fv5）。
         // 白底真正来自 fv5 的**祖父**：祖父有两个子——[0] 全屏内容层、[1] 底栏承载层
         // (0,2442,1220,2712)。原生二级页宿主会把整个承载层藏掉（只剩摘出的转盘），
