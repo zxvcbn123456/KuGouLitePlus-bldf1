@@ -147,6 +147,17 @@ import java.lang.ref.WeakReference
  */
 internal object FloatingTabBar {
 
+    // ⭐ R365：诊断开关——SP 里 debug_skip_floatingtabbar=true 时整体不工作
+    //（读宿主 SP，与 UiCleaner.skipHooks 同源）。LSPatch 搜索页黑屏二分用。
+    private val skipped: Boolean by lazy {
+        try {
+            val f = java.io.File("/data/data/com.kugou.android.lite/shared_prefs/kugoulite_vip_config.xml")
+            f.exists() && f.readText().contains("debug_skip_floatingtabbar\" value=\"true\"")
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private const val TAG = "悬浮底栏"
     private const val HOST_PKG = "com.kugou.android.lite"
 
@@ -497,6 +508,7 @@ internal object FloatingTabBar {
      * 定位并改造底栏（幂等；找不到就静默返回 false，下次扫描再试）
      */
     fun ensure(activity: Activity, decor: View): Boolean {
+        if (skipped) return false  // ⭐ R365：诊断开关
         val prev = snapshot?.bar
         if (prev != null && prev.parent != null) {
             if (!applied) applyTo(prev, decor, activity)
@@ -607,6 +619,7 @@ internal object FloatingTabBar {
      * 这里直接按 pageId 做**立即**纠正，不依赖任何绘制回调。
      */
     fun syncPageId(pid: String) {
+        if (skipped) return  // ⭐ R365
         pageId = pid
         try {
             if (pid == "player") {
@@ -623,6 +636,7 @@ internal object FloatingTabBar {
 
         /** 立即重新施加（幂等，复用首次快照）——翻页钩子用它把闪现窗口压到一帧内 */
     fun reapplyIfBroken() {
+        if (skipped) return  // ⭐ R365
         val snap = snapshot ?: run { applied = false; return }
         val bar = snap.bar ?: run { applied = false; return }
         if (!applied) return

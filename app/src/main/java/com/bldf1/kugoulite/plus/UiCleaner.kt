@@ -797,27 +797,46 @@ object UiCleaner {
         }
         if ("bookmarkmount" !in skipHooks) installBookmarkMountHook(xposed)
 
+        // ⭐ R367 诊断：debug_skip_onresume=true 时不装 onResume hook（其他照装）
+        // —— LSPatch 搜索页黑屏二分用
+        val skipOnResume = "onresume" in skipHooks
+        if (skipOnResume) ModuleLog.log("UI净化: onResume hook 被 debug_skip_onresume 跳过")
+        // ⭐ R369：LSPatch 环境下 MainHook 会调 enableLifecycleCallbacksMode()
+        // 并注册 callbacks；onActivityResumedFallback 承接 onResume hook 的职责
         try {
-            val onResume = Reflector.findMethod(Activity::class.java, "onResume")
-            if (onResume == null) {
+            val onResume = if (skipOnResume) null
+                else Reflector.findMethod(Activity::class.java, "onResume")
+            if (!skipOnResume && onResume == null) {
                 ModuleLog.log("UI净化引擎安装失败: 未找到方法")
                 return
             }
-            xposed.hook(onResume)
+            if (onResume != null) xposed.hook(onResume)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
                     val result = chain.proceed()
                     try {
                         val activity = chain.thisObject as? Activity
                         if (activity != null && TARGET_PACKAGE == activity.packageName) {
-                            currentActivity = WeakReference(activity)
-                            scheduleScan(activity)
-                            // 零闪现保险：启动窗口内逐帧"画前扫描"
-                            try { attachPreDrawScan(activity) } catch (_: Throwable) {}
-                            // 频道手势拦截延迟挂载：MediaActivity 运行时类只在
-                            // 首次 resume 时可可靠 hook（install 时机太早 hook 不生效）
-                            ChannelGestureBlocker.currentActivityRef = WeakReference(activity)
-                            try { ChannelGestureBlocker.ensureMediaHook(activity) } catch (_: Throwable) {}
+                            // ⭐ R368：回调体**全部 post 到主线程尾帧**——LSPatch
+                            // 实验实锤（R367 二分）：skip onresume（不装此 hook）
+                            // 时 LSPatch 下搜索页正常，装上即黑屏（Fragment 视图
+                            // 不挂载）⇒ 在 onResume 关键时序里同步执行
+                            // scheduleScan/attachPreDrawScan（VTO 操作）会干扰
+                            // LSPatch 注入环境下 Fragment 事务。post 一帧后执行，
+                            // LSPosed 下行为几乎不变（差一帧）。
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                try {
+                                    if (activity.isFinishing || activity.isDestroyed) return@post
+                                    currentActivity = WeakReference(activity)
+                                    scheduleScan(activity)
+                                    // 零闪现保险：启动窗口内逐帧"画前扫描"
+                                    try { attachPreDrawScan(activity) } catch (_: Throwable) {}
+                                    // 频道手势拦截延迟挂载：MediaActivity 运行时类只在
+                                    // 首次 resume 时可可靠 hook（install 时机太早 hook 不生效）
+                                    ChannelGestureBlocker.currentActivityRef = WeakReference(activity)
+                                    try { ChannelGestureBlocker.ensureMediaHook(activity) } catch (_: Throwable) {}
+                                } catch (_: Throwable) {}
+                            }
                         }
                     } catch (_: Exception) {
                     }
@@ -1400,6 +1419,14 @@ object UiCleaner {
     }
 
     private fun scheduleScan(activity: Activity) {
+        // ⭐ R365：搜索页（frag: 前缀）跳过 onResume 后的 5 档扫描——
+        // LSPatch 实验实锤：调度骨架的画前/延迟扫描在搜索页 Fragment
+        // 视图创建关键帧上干预导致整页黑屏（skip core 即正常）。
+        // 搜索页净化由挂载钩子 + 200ms 常驻轮询（R342）覆盖。
+        if (curPageId.startsWith("frag:")) {
+            ModuleLog.log("UI净化[R365] 搜索页跳过 scheduleScan")
+            return
+        }
         for (delay in longArrayOf(400, 1500, 4000, 8000, 15000)) {
             mainHandler.postDelayed({ safeScan(activity) }, delay)
         }
@@ -2193,6 +2220,28 @@ object UiCleaner {
     // 预隐藏即**真正零闪现**。
     private var addViewHookInstalled = false
 
+    // ⭐ R369：LSPatch 环境 lifecycle callbacks 模式
+    @Volatile
+    private var lifecycleCallbacksMode = false
+
+    fun enableLifecycleCallbacksMode() {
+        lifecycleCallbacksMode = true
+        ModuleLog.log("R369 UiCleaner 进入 LifecycleCallbacks 模式")
+    }
+
+    /** LSPatch 环境：由 ActivityLifecycleCallbacks 调用（替代 onResume hook 回调） */
+    fun onActivityResumedFallback(activity: android.app.Activity) {
+        try {
+            if (activity.isFinishing || activity.isDestroyed) return
+            if (TARGET_PACKAGE != activity.packageName) return
+            currentActivity = WeakReference(activity)
+            scheduleScan(activity)
+            try { attachPreDrawScan(activity) } catch (_: Throwable) {}
+            ChannelGestureBlocker.currentActivityRef = WeakReference(activity)
+            try { ChannelGestureBlocker.ensureMediaHook(activity) } catch (_: Throwable) {}
+        } catch (_: Throwable) {}
+    }
+
     private var innerAddHookInstalled = false
 
     private fun installAddViewHook(xposed: XposedModule) {
@@ -2514,6 +2563,12 @@ object UiCleaner {
 
     private val preDrawListener = android.view.ViewTreeObserver.OnPreDrawListener {
         try {
+            // ⭐ R365b：搜索页（frag: 前缀）整帧跳过兜底逻辑——LSPatch 实验链：
+            // skip core（连 listener 都不挂）搜索页正常；R365（只跳窗口期 safeScan）
+            // 仍黑屏 ⇒ 元凶是 listener 的**每帧兜底动作**（hiddenByUs 恢复压制 +
+            // 空区块高度钉住）在搜索页 Fragment 视图未完成挂载时对树做写操作。
+            // 搜索页没有空区块/兜底需求（那些规则是主页的），直接放行。
+            if (curPageId.startsWith("frag:")) return@OnPreDrawListener true
             // ⭐ R75「绘制前兜底」（**永久生效**，不只在启动窗口）：
             // 把"仍登记为应隐藏、却已经变回 VISIBLE"的视图，在**本帧绘制之前**按回去。
             // 为什么需要它：真机实锤「邀请提示」——预隐藏是成功的
@@ -2589,7 +2644,14 @@ object UiCleaner {
             }
             if (android.os.SystemClock.uptimeMillis() <= preDrawUntilUptime) {
                 currentActivity?.get()?.let { a ->
-                    if (!a.isFinishing && !a.isDestroyed) safeScan(a)
+                    if (!a.isFinishing && !a.isDestroyed) {
+                        // ⭐ R365：搜索页（frag: 前缀）跳过画前窗口扫描——LSPatch
+                        // 实验实锤：skip core（整个骨架停用）后搜索页正常，
+                        // 跳过全部挂载 hook 仍黑屏 ⇒ 元凶是调度骨架的画前扫描
+                        // 在 Fragment 视图创建关键帧上的干预。搜索页净化依赖
+                        // 挂载钩子+周期扫描已足够，无需逐帧画前扫描。
+                        if (!curPageId.startsWith("frag:")) safeScan(a)
+                    }
                 }
             }
         } catch (_: Throwable) {
@@ -2612,6 +2674,8 @@ object UiCleaner {
     private const val PREDRAW_WINDOW_MS = 700L
 
     private fun attachPreDrawScan(activity: Activity) {
+        // ⭐ R366 回滚：frag: 判断在 onResume 时刻 curPageId 还是旧值，无效。
+        // 黑屏二分改用 R367 的 debug_skip_onresume 开关。
         preDrawUntilUptime = android.os.SystemClock.uptimeMillis() + PREDRAW_WINDOW_MS
         try {
             val decor = activity.window?.decorView ?: return

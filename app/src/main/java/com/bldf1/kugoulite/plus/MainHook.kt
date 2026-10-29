@@ -115,6 +115,31 @@ class MainHook : XposedModule() {
                         val context = chain.thisObject as Context
                         ModuleLog.init(context)
                         ModuleLog.log("Application.onCreate 触发")
+                        // ⭐ R369：LSPatch 环境下 hook Activity.onResume 本身会
+                        // 破坏 Fragment 事务（搜索页整页黑屏，实验实锤：
+                        // 不装 onResume hook 即正常）⇒ 检测到 LSPatch 时
+                        // 注册标准 ActivityLifecycleCallbacks 代替，
+                        // 通知 UiCleaner 走 callbacks 路径。
+                        val isLspatch = try {
+                            context.packageManager.getPackageInfo(
+                                "org.lsposed.lspatch", 0) != null
+                        } catch (_: Exception) { false }
+                        if (isLspatch && context is android.app.Application) {
+                            ModuleLog.log("R369 检测到 LSPatch 环境：onResume hook 降级为 LifecycleCallbacks")
+                            UiCleaner.enableLifecycleCallbacksMode()
+                            context.registerActivityLifecycleCallbacks(
+                                object : android.app.Application.ActivityLifecycleCallbacks {
+                                    override fun onActivityResumed(a: android.app.Activity) {
+                                        UiCleaner.onActivityResumedFallback(a)
+                                    }
+                                    override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+                                    override fun onActivityStarted(a: android.app.Activity) {}
+                                    override fun onActivityPaused(a: android.app.Activity) {}
+                                    override fun onActivityStopped(a: android.app.Activity) {}
+                                    override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+                                    override fun onActivityDestroyed(a: android.app.Activity) {}
+                                })
+                        }
                         // R150：记录进程启动时刻，供「启动页重入拦截」判断冷启动/回前台
                         processStartAt = System.currentTimeMillis()
                         ModuleLog.log("Application类: ${context.javaClass.name}")
