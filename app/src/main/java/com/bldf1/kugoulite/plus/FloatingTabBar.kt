@@ -1396,6 +1396,12 @@ internal object FloatingTabBar {
                 }
             }
             else -> {
+                // ⭐ R366：topName='?'（findFragmentStack 判定异常，5.3.1 的 ajd
+                // 已不存在）⇒ 无法确认当前页面确实是二级页，**不执行摘转盘**。
+                // 判定不可靠就不该动视图——LSPatch 环境下这个摘挂反复执行会
+                // 打断 SearchMainFragment 的视图树构建（搜索页整页黑屏实锤，
+                // 窗口树仅剩 7 节点；debug_skip_floatingtabbar 后恢复正常）。
+                if (topName == "?") return
                 if (detachedWheel == null) {
                     if (detachWheel(snap)) lastTopRef = wr
                 } else {
