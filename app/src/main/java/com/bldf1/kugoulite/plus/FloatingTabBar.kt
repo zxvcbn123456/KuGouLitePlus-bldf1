@@ -147,17 +147,6 @@ import java.lang.ref.WeakReference
  */
 internal object FloatingTabBar {
 
-    // ⭐ R365：诊断开关——SP 里 debug_skip_floatingtabbar=true 时整体不工作
-    //（读宿主 SP，与 UiCleaner.skipHooks 同源）。LSPatch 搜索页黑屏二分用。
-    private val skipped: Boolean by lazy {
-        try {
-            val f = java.io.File("/data/data/com.kugou.android.lite/shared_prefs/kugoulite_vip_config.xml")
-            f.exists() && f.readText().contains("debug_skip_floatingtabbar\" value=\"true\"")
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
     private const val TAG = "悬浮底栏"
     private const val HOST_PKG = "com.kugou.android.lite"
 
@@ -508,7 +497,6 @@ internal object FloatingTabBar {
      * 定位并改造底栏（幂等；找不到就静默返回 false，下次扫描再试）
      */
     fun ensure(activity: Activity, decor: View): Boolean {
-        if (skipped) return false  // ⭐ R365：诊断开关
         val prev = snapshot?.bar
         if (prev != null && prev.parent != null) {
             if (!applied) applyTo(prev, decor, activity)
@@ -619,7 +607,6 @@ internal object FloatingTabBar {
      * 这里直接按 pageId 做**立即**纠正，不依赖任何绘制回调。
      */
     fun syncPageId(pid: String) {
-        if (skipped) return  // ⭐ R365
         pageId = pid
         try {
             if (pid == "player") {
@@ -636,7 +623,6 @@ internal object FloatingTabBar {
 
         /** 立即重新施加（幂等，复用首次快照）——翻页钩子用它把闪现窗口压到一帧内 */
     fun reapplyIfBroken() {
-        if (skipped) return  // ⭐ R365
         val snap = snapshot ?: run { applied = false; return }
         val bar = snap.bar ?: run { applied = false; return }
         if (!applied) return
@@ -1396,12 +1382,6 @@ internal object FloatingTabBar {
                 }
             }
             else -> {
-                // ⭐ R366：topName='?'（findFragmentStack 判定异常，5.3.1 的 ajd
-                // 已不存在）⇒ 无法确认当前页面确实是二级页，**不执行摘转盘**。
-                // 判定不可靠就不该动视图——LSPatch 环境下这个摘挂反复执行会
-                // 打断 SearchMainFragment 的视图树构建（搜索页整页黑屏实锤，
-                // 窗口树仅剩 7 节点；debug_skip_floatingtabbar 后恢复正常）。
-                if (topName == "?") return
                 if (detachedWheel == null) {
                     if (detachWheel(snap)) lastTopRef = wr
                 } else {
@@ -1424,13 +1404,50 @@ internal object FloatingTabBar {
         // 白底真正来自 fv5 的**祖父**：祖父有两个子——[0] 全屏内容层、[1] 底栏承载层
         // (0,2442,1220,2712)。原生二级页宿主会把整个承载层藏掉（只剩摘出的转盘），
         // 我们的改造破坏了这个机制 ⇒ 二级页要自己把承载层藏掉。
+        // ⭐ R366（2026-11-01 黑屏实锤修复）：原实现藏 fv5 的**祖父**——固定层数，
+        // 父链一变就会爬到**全屏内容容器**上，把它设 INVISIBLE ⇒ 二级页整屏黑
+        // （只剩摘出的转盘还亮）。真机实锤（小米 be1d7d5d / LSPatch 版 5.3.1）：
+        //   我的 →「最近」后整屏黑，日志 `R352 二级页藏完|0|4|recent|true`
+        //   （bar=0 可见、被藏的那层=4 不可见）⇒ 藏的是内容根，不是底栏条。
+        // 改为**按高度找承载层**：从 bar 往上爬，只在「高度 ≤ 屏高 30%」的祖先里
+        // 取最深的一层（= 底栏条所在的承载层），祖先高度一旦超过门槛立刻停手。
+        // 这样无论宿主层级怎么变，都**不可能藏到全屏容器**（黑屏硬保护）。
         try {
-            (bar.parent?.parent as? ViewGroup)?.let { gp ->
-                if (gp.visibility != View.INVISIBLE) {
-                    gp.visibility = View.INVISIBLE
-                    ModuleLog.log("R328 藏底栏承载层（fv5 的祖父）")
+            val dm = bar.resources.displayMetrics
+            val maxH = (dm.heightPixels * 0.30f).toInt()
+            var node: android.view.View? = bar.parent as? android.view.View
+            var target: ViewGroup? = null
+            var depth = 0
+            while (node != null && depth < 6) {
+                val vg = node as? ViewGroup ?: break
+                val h = vg.height
+                if (h in 1..maxH) {
+                    target = vg          // 记录最深一层「底栏尺寸」的祖先
+                    node = vg.parent as? android.view.View
+                    depth++
+                } else {
+                    break                // 到内容层/全屏容器 ⇒ 停手
                 }
             }
+            if (target != null) {
+                if (target.visibility != View.INVISIBLE) {
+                    target.visibility = View.INVISIBLE
+                    ModuleLog.log(
+                        "R366 藏底栏承载层: ${target.javaClass.simpleName}" +
+                            " ${target.width}x${target.height} (maxH=$maxH)"
+                    )
+                }
+            } else if (lastOverlayLog != "noCarrier") {
+                lastOverlayLog = "noCarrier"
+                ModuleLog.log(
+                    "R366 未找到底栏承载层（bar=${bar.width}x${bar.height}）—— 只藏本体，防黑屏"
+                )
+            }
+            // ⭐ R367：兜底只藏**本体胶囊**（转盘已摘到 DecorView，不受影响）。
+            // R362 当时把 R326 的 `bar.visibility = INVISIBLE` 整行删掉了，
+            // 导致二级页底部胶囊残留（真机截图确认：只剩圆盘、胶囊白条还在）。
+            // 藏 bar 自身绝不可能黑屏（它是 1124x270 的胶囊，不是内容容器）。
+            if (bar.visibility != View.INVISIBLE) bar.visibility = View.INVISIBLE
         } catch (_: Throwable) {}
         if (lastOverlayLog != "hidden") {
             lastOverlayLog = "hidden"
