@@ -1460,6 +1460,9 @@ object UiCleaner {
                 val act = lastActivityRef?.get()
                 if (act != null && !act.isFinishing && !act.isDestroyed) {
                     val pid = computePageId(act)
+                    // R388：每 200ms 校正一次 cover（详情页返回时 pageId 不变，
+                    // 靠这条把"胶囊恢复"从 ~5s 缩短到一个轮询周期内）
+                    try { FloatingTabBar.refreshCover() } catch (_: Throwable) {}
                     if (pid != curPageId) {
                         ModuleLog.log("R345 页面变化: " + curPageId + " -> " + pid + "（轮询触发）")
                         // R349：先让底栏按新页面立即纠正（播放页收回转盘），再全量扫描

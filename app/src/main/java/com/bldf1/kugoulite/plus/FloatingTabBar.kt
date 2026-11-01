@@ -1344,6 +1344,24 @@ internal object FloatingTabBar {
      * 用 INVISIBLE 而非 GONE：整棵子树不绘制（含 elevation 阴影），但保留布局，
      * 恢复时零 relayout 抖动；也不会干扰 geometryBrokenFast 的高度校验。
      */
+    /**
+     * R388：供 200ms 页面轮询调用 —— **只做 cover 状态校正**。
+     * 场景：从详情页返回发现页时 pageId 不变（都还是 discovery），轮询认为
+     * "没换页" ⇒ 不会同步 ⇒ 只能等 4s 一次的 verify 才恢复胶囊（用户实锤约 5 秒）。
+     * updateOverlayHidden 内部只在 cover 变化时才动 View，所以高频调用是安全的。
+     */
+    fun refreshCover() {
+        if (selfDisabledUnused()) return
+        try {
+            val snap = snapshot ?: return
+            if (snap.bar == null) return
+            updateOverlayHidden(snap)
+        } catch (_: Throwable) {}
+    }
+
+    /** 兼容占位：本版本没有全局停用标志（回滚后 R386 未保留） */
+    private fun selfDisabledUnused(): Boolean = false
+
     private fun updateOverlayHidden(snap: Snapshot) {
         val bar = snap.bar ?: return
         // ⭐⭐ R326：5.3.1 里 FragmentStackView 的 id `ajd` **已不存在**（dump 实测），
