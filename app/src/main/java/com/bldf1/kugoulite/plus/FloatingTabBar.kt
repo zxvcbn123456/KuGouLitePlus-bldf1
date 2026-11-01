@@ -1261,7 +1261,13 @@ internal object FloatingTabBar {
             // R197: 68dp(=204px @dpi3) 偏大，实测二级页转盘中心比原生底栏低约 104px
             // （原生转盘中心 y~2570，68dp 时约 2466）=> 用户看到"二级页转盘位置
             // 和发现页/我的页不一样"。按实测改成 33dp(~100px)，与胶囊内位置对齐。
-            val bottomPad = (33 * res.displayMetrics.density).toInt()
+            // ⭐ R368（2026-11-01 逐像素实测，小米 1220x2712 dpi3.0）：
+            //   · 我的页（转盘在胶囊里，原生位置）封面圆 bbox y=2437..2571，
+            //     圆心 y=2504，底边距屏底 2712-2571=141px
+            //   · 二级页（本函数贴底）封面圆 bbox y=2467..2601，圆心 y=2534，
+            //     底边距屏底 111px  ⇒ **比我的页低 30px**
+            //   33dp 不够，按 30px(=10dp @dpi3) 抬高 ⇒ 43dp。
+            val bottomPad = (43 * res.displayMetrics.density).toInt()
             lp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
             lp.leftMargin = 0
             lp.topMargin = 0
