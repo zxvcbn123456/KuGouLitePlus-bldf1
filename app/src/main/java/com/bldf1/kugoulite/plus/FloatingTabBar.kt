@@ -1570,6 +1570,8 @@ internal object FloatingTabBar {
     /** R392：被"就地只留转盘"藏掉的兄弟视图 */
     private val hiddenByCover = java.util.ArrayList<java.lang.ref.WeakReference<View>>()
     private var barChildrenHidden = false
+    /** R394：就地只留转盘时被清掉的 background（链上的容器，如 fkf/fke 画着胶囊白底） */
+    private val clearedBgByCover = java.util.ArrayList<Pair<View, android.graphics.drawable.Drawable>>()
 
     /**
      * R392：把 bar 里「通往转盘的那条链」以外的兄弟全部 INVISIBLE。
@@ -1585,27 +1587,38 @@ internal object FloatingTabBar {
         } catch (_: Throwable) { null } ?: return false
         if (wheel.visibility != View.VISIBLE) return false
         hiddenByCover.clear()
-        var v: View = wheel
-        while (true) {
-            val p = v.parent as? ViewGroup ?: break
-            for (i in 0 until p.childCount) {
-                val c = p.getChildAt(i)
-                if (c === v) continue
-                if (c.visibility != View.INVISIBLE) {
-                    c.visibility = View.INVISIBLE
-                    hiddenByCover.add(java.lang.ref.WeakReference(c))
+        clearedBgByCover.clear()
+        // 转盘的祖先链（含 bar）：链上的容器要保留可见，但**必须清掉 background**
+        //（R394：胶囊白底就画在链上的 fkf/fke 里 —— 之前只藏兄弟，白底还在）
+        val chain = HashSet<View>()
+        var v: View? = wheel
+        while (v != null) {
+            chain.add(v)
+            if (v === bar) break
+            v = v.parent as? View
+        }
+        fun walk(vg: ViewGroup) {
+            for (idx in 0 until vg.childCount) {
+                val c = vg.getChildAt(idx)
+                if (c === wheel) continue
+                if (chain.contains(c)) {
+                    if (c.background != null) {
+                        clearedBgByCover.add(c to c.background)
+                        c.background = null
+                    }
+                    if (c is ViewGroup) walk(c)
+                } else {
+                    if (c.visibility != View.INVISIBLE) {
+                        c.visibility = View.INVISIBLE
+                        hiddenByCover.add(java.lang.ref.WeakReference(c))
+                    }
                 }
             }
-            if (p === bar) break
-            v = p
         }
+        (bar as? ViewGroup)?.let { walk(it) }
         barChildrenHidden = hiddenByCover.isNotEmpty()
-        // R393：有的二级页宿主会把**整个承载层**藏掉 ⇒ 转盘虽然自己 VISIBLE 也 isShown=false。
-        // 这种情况"就地"方案救不了，回滚兄弟显隐并交给调用方退回"摘转盘"。
         if (!wheel.isShown) {
-            for (r in hiddenByCover) r.get()?.let { it.visibility = View.VISIBLE }
-            hiddenByCover.clear()
-            barChildrenHidden = false
+            restoreBarChildren()
             return false
         }
         return true
@@ -1613,10 +1626,12 @@ internal object FloatingTabBar {
 
     /** R392：还原被藏掉的兄弟视图 */
     private fun restoreBarChildren() {
-        if (!barChildrenHidden && hiddenByCover.isEmpty()) return
+        if (!barChildrenHidden && hiddenByCover.isEmpty() && clearedBgByCover.isEmpty()) return
         try {
             for (r in hiddenByCover) r.get()?.let { if (it.visibility != View.VISIBLE) it.visibility = View.VISIBLE }
             hiddenByCover.clear()
+            for ((v, bg) in clearedBgByCover) if (v.background == null) v.background = bg
+            clearedBgByCover.clear()
         } catch (_: Throwable) {}
         barChildrenHidden = false
     }
