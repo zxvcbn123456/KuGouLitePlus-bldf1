@@ -1300,7 +1300,13 @@ internal object FloatingTabBar {
             //   · 二级页（本函数贴底）封面圆 bbox y=2467..2601，圆心 y=2534，
             //     底边距屏底 111px  ⇒ **比我的页低 30px**
             //   33dp 不够，按 30px(=10dp @dpi3) 抬高 ⇒ 43dp。
-            val bottomPad = (43 * res.displayMetrics.density).toInt()
+            // ⭐ R389（2026-11-01 模板匹配实测，1220x2712）：
+            //   发现页（胶囊内）转盘中心 y=2510
+            //   二级页（本函数贴底）转盘中心 y=2480  ⇒ **高了 30px**（43dp 时）
+            //   ⇒ 回到 33dp（-10dp=30px）正好对齐 2510。
+            // 说明 R368 当年量到"33dp 偏低 30px"，是因为那次 **胶囊还显示着**
+            // （bar 几何不同）；现在二级页胶囊被真正隐藏（R387），基准变了。
+            val bottomPad = (33 * res.displayMetrics.density).toInt()
             lp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
             lp.leftMargin = 0
             lp.topMargin = 0
