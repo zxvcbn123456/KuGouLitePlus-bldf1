@@ -1369,6 +1369,11 @@ internal object FloatingTabBar {
      * updateOverlayHidden 内部只在 cover 变化时才动 View，所以高频调用是安全的。
      */
     fun refreshCover() {
+        // R396：**播放页严格零操作**（R362c 立的规矩）。今天新加的 200ms cover 轮询
+        // 会在播放页也跑一遍 updateOverlayHidden（虽然内部会 early-return，
+        // 但 cover 计算本身要遍历 Fragment/子视图）⇒ 用户实锤「换场景面板又呼不出来」。
+        // 这里直接在入口挡掉。
+        if (pageId == "player") return
         if (selfDisabledUnused()) return
         try {
             val snap = snapshot ?: return

@@ -1540,6 +1540,13 @@ object UiCleaner {
             // ⭐ R168：更新当前页面 id（供规则页面归属筛选）
             curPageId = computePageId(activity)
             FloatingTabBar.pageId = curPageId   // R326：供底栏判定二级页
+            // ⭐⭐ R397（2026-11-01）：**播放页跳过整轮净化扫描**。
+            // R362c 立过规矩「播放页零操作」，但只覆盖了底栏那几个函数；
+            // 净化引擎本身仍在播放页每 16s 全树扫描并尝试隐藏
+            //（日志：UI净化[搜索推广卡片] 连父安全阀拦截 FrameLayout 1220x2712）。
+            // 用户实锤：换场景面板（cd1）点不出来。
+            // 这里直接跳过：播放页没有需要净化的东西（广告走网络层）。
+            if (curPageId == "player") return
             // R342：记录活动引用并确保常驻页面监视挂在当前 decor 上
             lastActivityRef = java.lang.ref.WeakReference(activity)
             // R345：启动页面轮询（全局只启动一次）
