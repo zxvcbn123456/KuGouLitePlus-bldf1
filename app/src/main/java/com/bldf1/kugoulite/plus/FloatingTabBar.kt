@@ -1355,6 +1355,11 @@ internal object FloatingTabBar {
                     if (gp.visibility != View.VISIBLE) gp.visibility = View.VISIBLE
                 }
             } catch (_: Throwable) {}
+            // R382：把二级页真正藏掉的那一层还原回来（否则胶囊+转盘一起消失）
+            try {
+                coverHiddenRef?.get()?.let { if (it.visibility != View.VISIBLE) it.visibility = View.VISIBLE }
+                coverHiddenRef = null
+            } catch (_: Throwable) {}
             diagState("主页恢复", bar)
             return
         }
@@ -1438,6 +1443,11 @@ internal object FloatingTabBar {
             if (target != null) {
                 if (target.visibility != View.INVISIBLE) {
                     target.visibility = View.INVISIBLE
+                    // R382：记住**到底藏了哪一层**——返回主页时必须还原这一层。
+                    // 之前只还原 `bar.parent.parent`(gp)，而 R366 按高度挑出来的 target
+                    // 很可能不是 gp ⇒ 返回后 bar 仍在一个 INVISIBLE 容器里
+                    // （诊断实锤：a=1.0 / v=0 但 inv=false ⇒ 祖先不可见）。
+                    coverHiddenRef = java.lang.ref.WeakReference(target)
                     ModuleLog.log(
                         "R366 藏底栏承载层: ${target.javaClass.simpleName}" +
                             " ${target.width}x${target.height} (maxH=$maxH)"
@@ -1468,11 +1478,15 @@ internal object FloatingTabBar {
      */
     private var lastDiagState: String = ""
 
+    /** R382：二级页被我们藏掉的那一层（返回主页要还原它，否则胶囊+转盘消失） */
+    private var coverHiddenRef: java.lang.ref.WeakReference<View>? = null
+
     private fun diagState(tag: String, bar: View) {
         try {
             val gpVis = (bar.parent?.parent as? ViewGroup)?.visibility
-            val cur = tag + "|" + bar.visibility + "|" + gpVis + "|" + pageId +
-                "|" + (detachedWheel != null)
+            // R381：把 alpha 也打出来（排查「返回我的页后胶囊+转盘全透明」）
+            val cur = tag + "|v" + bar.visibility + "|gp" + gpVis + "|" + pageId +
+                "|wheel=" + (detachedWheel != null) + "|a=" + bar.alpha + "|inv=" + bar.isShown
             if (cur != lastDiagState) {
                 lastDiagState = cur
                 ModuleLog.log("R352 " + cur)
