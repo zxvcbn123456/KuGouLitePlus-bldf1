@@ -1315,8 +1315,17 @@ internal object FloatingTabBar {
             lp.topMargin = 0
             lp.bottomMargin = bottomPad
             dv.addView(wheel, lp)
-            // 恢复宿主给的状态，不强制 VISIBLE（R117：显隐由宿主决定）
-            wheel.visibility = hostVis
+            // ⭐ R391（2026-11-01 用户反馈"从发现页进入列表时会有一帧花屏"）：
+            // 摘转盘的这一帧里，胶囊已被隐藏、转盘刚从 bar 挪到 DecorView，
+            // 宿主的页面转场还在跑 ⇒ 这一帧容易看到残影/花屏。
+            // 处理：落位后**先保持一帧不可见**，下一帧再按宿主状态显示，
+            // 把"挪窝"这一帧藏起来（代价是转盘晚约 16ms 出现，肉眼不可见）。
+            wheel.visibility = View.INVISIBLE
+            dv.post {
+                try {
+                    if (wheel.parent === dv) wheel.visibility = hostVis
+                } catch (_: Throwable) {}
+            }
             detachedWheel = wheel
             log(always = true) { "搜索页：转盘已摘到 DecorView" }
             true
