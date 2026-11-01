@@ -1167,6 +1167,39 @@ internal object FloatingTabBar {
      * FragmentView* 支可见 ⇒ 主页已 GONE、栈顶是二级页。O(子支数)（4 个）。
      * 层级对不上（宿主改版）时自然返回 false —— 功能静默失效，绝不误伤。
      */
+    /**
+     * R387：反射取「当前可见 Fragment」的类名（与 UiCleaner.activePageTag 同源逻辑，
+     * 但只取类名、带缓存，200ms 轮询下开销可忽略）。
+     */
+    private var fragNameCache: String? = null
+    private var fragNameCacheAt = 0L
+
+    private fun activeFragmentName(snap: Snapshot): String? {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - fragNameCacheAt < 300L) return fragNameCache
+        fragNameCacheAt = now
+        fragNameCache = try {
+            val a = snap.activityRef?.get() ?: return null
+            val getFm = a.javaClass.methods.firstOrNull {
+                it.name == "getSupportFragmentManager" && it.parameterTypes.isEmpty()
+            }
+            val fm = getFm?.invoke(a)
+            val fs = fm?.javaClass?.getMethod("getFragments")?.invoke(fm) as? List<*>
+            fun isResumed(f: Any?): Boolean = try {
+                f != null && (f.javaClass.methods.firstOrNull { it.name == "isResumed" }
+                    ?.invoke(f) as? Boolean) == true
+            } catch (_: Throwable) { false }
+            fun viewShown(f: Any?): Boolean = try {
+                val v = f?.javaClass?.getMethod("getView")?.invoke(f) as? View
+                v != null && v.isShown
+            } catch (_: Throwable) { false }
+            val cands = fs?.filter { isResumed(it) }.orEmpty()
+            val chosen = cands.lastOrNull { viewShown(it) } ?: cands.lastOrNull()
+            chosen?.javaClass?.name
+        } catch (_: Throwable) { null }
+        return fragNameCache
+    }
+
     private fun overlayCovering(stack: ViewGroup): Boolean {
         var visibleFrag = 0
         for (i in 0 until stack.childCount) {
@@ -1320,9 +1353,18 @@ internal object FloatingTabBar {
         //（这些页面没有 frag: 前缀，但同样是"有转盘的二级页"——
         //  用户实锤：最近播放页胶囊还在，只要求留转盘）
         val stack = findFragmentStack(snap)
+        // ⭐ R387（2026-11-01）：**补一类被漏掉的二级页**。
+        // 用户实锤：从发现页点「私人专属好歌」进入的
+        // `DiscoveryCardDetailFragment` 详情页，胶囊**没有被隐藏**，
+        // 半透明胶囊压在内容上（内容从玻璃底下透出来）。
+        // 原因：这类详情页**不是独立 pageId**（pageId 仍是 discovery），
+        // stack/overlayCovering 也判不出来 ⇒ cover=false ⇒ 什么都不做。
+        // 处理：直接看当前可见 Fragment 的类名，含 "Detail" 即按二级页处理。
+        val fragName = activeFragmentName(snap)
         val cover = pageId.startsWith("frag:") ||
             pageId in SECONDARY_PAGE_IDS ||
-            (stack != null && overlayCovering(stack))
+            (stack != null && overlayCovering(stack)) ||
+            (fragName != null && fragName.contains("Detail"))
         // ⭐ R362c（诊断实验）：**播放页整个跳过 updateOverlayHidden**——
         // R362 只停了 R326/R328 的藏动作，但 !cover 分支的「恢复胶囊+点亮
         // 祖父+reattachWheel」仍在播放页每帧执行（syncPageId 也调 reattachWheel）。
