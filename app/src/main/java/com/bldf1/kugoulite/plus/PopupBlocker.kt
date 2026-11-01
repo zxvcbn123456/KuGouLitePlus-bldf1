@@ -90,8 +90,13 @@ object PopupBlocker {
         "FeeV4VideoActivity", "RewardvideoPortraitADActivity",
         "RewardvideoLandscapeADActivity", "qq.e.tg.",
         "TTFullScreenVideoActivity", "TTRewardVideoActivity",
-        "BackupAdActivity",
-        "FeeInterceptWebActivity"
+        "BackupAdActivity"
+        // ⭐ R399（2026-11-02 真机实锤）：**移除 FeeInterceptWebActivity**。
+        // 它和 R369 的 "WebActivity" 是同一类错误：名字里有 Fee，但它是
+        // 「音乐收费拦截页」——用户主动点某个付费功能（如 播放页→更多→设为铃声）
+        // 时才跳的**合法流程页**。拦掉它 = 按钮点了没反应（用户实锤「设为铃声点击不了」）。
+        // 日志：阻止活动Activity启动: com.kugou.framework.musicfees.ui.feeintercept.FeeInterceptWebActivity
+        // 现在的处理：放行（付费页会正常弹出，用户自己决定买不买）。
     )
 
     // 活动 URL 关键词
