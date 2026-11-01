@@ -75,7 +75,17 @@ object PopupBlocker {
     // 酷狗开屏流程必须经过它，拦截会导致无法打开（已实测踩坑）
     private val ACTIVITY_CLASS_KEYWORDS = arrayOf(
         "Sign", "Vip", "Welfare", "Receive", "Recharge",
-        "WebActivity", "H5Activity", "BrowserActivity", "AdActivity",
+        // ⭐ R369（2026-11-01 真机实锤）：原来这里有 "WebActivity"/"H5Activity"/
+        // "BrowserActivity" 三个**过宽的关键词**（contains 匹配），
+        // 「账号和绑定设置」里的 实名认证 / 登录设备管理 / 账号注销 三项一律跳
+        // `com.kugou.android.app.flexowebview.KGFlexoWebActivity`（酷狗自己的通用
+        // H5 容器）⇒ 被 "WebActivity" 子串命中 ⇒ **三个合法入口全部点不动**
+        // （用户实锤 + 酷安反馈「第四张那三个完全点不进去」同一问题）。
+        // 日志：`阻止活动Activity启动: com.kugou.android.app.flexowebview.KGFlexoWebActivity`
+        // 处理：通用 WebView 容器不做类名拦截（广告 H5 由下面 ACTIVITY_URL_KEYWORDS
+        // 的 URL 关键词拦截，以及网络层 ads.gateway 拦截负责），只保留广告专属
+        // Activity 的精确黑名单。
+        "AdActivity",
         // 全屏广告插屏/激励视频 Activity 精确黑名单
         "FeeV4VideoActivity", "RewardvideoPortraitADActivity",
         "RewardvideoLandscapeADActivity", "qq.e.tg.",
