@@ -1411,7 +1411,21 @@ internal object FloatingTabBar {
         // 祖父+reattachWheel」仍在播放页每帧执行（syncPageId 也调 reattachWheel）。
         // OPPO 实锤换场景面板仍不弹。全跳过 = 最小化模块在播放页的 View 操作，
         // 若面板能弹 → 模块 View 操作是根因；若仍不弹 → 转向宿主侧。
-        if (pageId == "player") return
+        if (pageId == "player") {
+            // R398（2026-11-01）：「播放器样式」页的「立即使用」点不动。
+            // 根因：R92 把底栏本体 bar.isClickable = true（本意让胶囊吃掉穿透点击），
+            // 但播放页我们跳过一切处理，底栏既没我们的填充层、也可能透明/被宿主隐藏
+            // ⇒ 一条看不见却仍在吃触摸的 1220x270 拦截区压在屏幕底部，
+            // 正好盖住「立即使用」(y 2517~2649) ⇒ 点不动；同页上方样式卡却正常。
+            // 处理：播放页关掉底栏点击拦截（离开播放页时由 !cover 分支恢复）。
+            try {
+                if (bar.isClickable) {
+                    bar.isClickable = false
+                    ModuleLog.log("R398 播放页：关闭底栏点击拦截（防吞底部按钮）")
+                }
+            } catch (_: Throwable) {}
+            return
+        }
         // R198（方案A：保持原生）：二级页**不再隐藏胶囊**。
         // 原生状态下二级页底部本来就带完整胶囊（发现 + 转盘 + 我的），
         // 我们之前"隐藏胶囊 + 把转盘摘到 DecorView 重新定位"属于多余改造，
@@ -1433,6 +1447,8 @@ internal object FloatingTabBar {
             lastTopRef = null
             // ⭐ R326：回到主页必须把本体点亮 —— 二级页时它被设成 INVISIBLE 了。
             if (bar.visibility != View.VISIBLE) bar.visibility = View.VISIBLE
+            // R398：非播放页恢复底栏点击拦截（R92 原语义）
+            try { if (!bar.isClickable) bar.isClickable = true } catch (_: Throwable) {}
             try {
                 (bar.parent?.parent as? ViewGroup)?.let { gp ->
                     if (gp.visibility != View.VISIBLE) gp.visibility = View.VISIBLE
