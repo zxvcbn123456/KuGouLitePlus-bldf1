@@ -1438,15 +1438,14 @@ internal object FloatingTabBar {
                 coverHiddenRef?.get()?.let { if (it.visibility != View.VISIBLE) it.visibility = View.VISIBLE }
                 coverHiddenRef = null
             } catch (_: Throwable) {}
-            // R392：还原"就地只留转盘"时被藏掉的兄弟视图
-            restoreBarChildren()
             diagState("主页恢复", bar)
             return
         }
         // R326：恢复「二级页把转盘摘到 DecorView」（R198 用 return 短路了这段）。
         // stack 可能为 null（5.3.1 的 ajd 不存在）⇒ 跳过栈顶判定，直接按 cover 处理。
         val top = stack?.let { topPushContainer(it) }
-        if (stack != null && top === lastTopRef?.get() && barChildrenHidden) {
+        if (stack != null && top === lastTopRef?.get() && detachedWheel != null) {
+            if (bar.visibility != View.INVISIBLE) bar.visibility = View.INVISIBLE
             return
         }
         val topName = top?.javaClass?.simpleName ?: "?"
@@ -1464,7 +1463,6 @@ internal object FloatingTabBar {
             // 而播放页原生**没有**小转盘（它自己是全屏黑胶大唱片）。
             // 用 pageId（computePageId 有 tag.contains("Player") -> "player" 分支）兜住。
             topName == "FragmentViewPlayer3" || pageId == "player" -> {
-                restoreBarChildren()
                 if (detachedWheel != null) reattachWheel(snap)
                 lastTopRef = wr
                 if (lastOverlayLog != "player") {
@@ -1473,18 +1471,11 @@ internal object FloatingTabBar {
                 }
             }
             else -> {
-                // ⭐⭐ R392（2026-11-01 结构性改造）：**不再把转盘摘到 DecorView**。
-                // 之前"摘转盘"带来两类问题：
-                //   ① 进入列表页的转场里有 1~2 帧残影/花屏（removeView+addView 撞上宿主转场）
-                //   ② 贴底定位常量反复调（68dp→33dp→43dp→33dp），稍微变一点就"高度不对"
-                // 新做法：转盘**原地不动**（它本来就在正确的 y=2510），
-                // 只把 bar 里"转盘这一支之外"的兄弟全部 INVISIBLE
-                //（发现/我的文字图标、宿主白色底 fki/fkh、我们自己的填充层…）
-                if (!hideBarExceptWheel(snap)) {
-                    // R393 兜底：宿主把承载层整个藏了 ⇒ 只能把转盘摘出来
-                    if (detachedWheel == null) detachWheel(snap)
+                if (detachedWheel == null) {
+                    if (detachWheel(snap)) lastTopRef = wr
+                } else {
+                    lastTopRef = wr
                 }
-                lastTopRef = wr
                 if (lastOverlayLog != topName) {
                     lastOverlayLog = topName
                     log(always = true) { "栈顶=$topName → 转盘在顶层" }
@@ -1510,7 +1501,7 @@ internal object FloatingTabBar {
         // 改为**按高度找承载层**：从 bar 往上爬，只在「高度 ≤ 屏高 30%」的祖先里
         // 取最深的一层（= 底栏条所在的承载层），祖先高度一旦超过门槛立刻停手。
         // 这样无论宿主层级怎么变，都**不可能藏到全屏容器**（黑屏硬保护）。
-        if (!IN_PLACE_WHEEL) try {
+        try {
             val dm = bar.resources.displayMetrics
             val maxH = (dm.heightPixels * 0.30f).toInt()
             var node: android.view.View? = bar.parent as? android.view.View
@@ -1564,77 +1555,6 @@ internal object FloatingTabBar {
      * 避免 200ms 轮询把 445 行日志冲满（这个坑踩过一次）。
      */
     private var lastDiagState: String = ""
-
-    /** R392：是否启用「就地只留转盘」（不做摘转盘/贴底定位） */
-    private val IN_PLACE_WHEEL = true
-    /** R392：被"就地只留转盘"藏掉的兄弟视图 */
-    private val hiddenByCover = java.util.ArrayList<java.lang.ref.WeakReference<View>>()
-    private var barChildrenHidden = false
-    /** R394：就地只留转盘时被清掉的 background（链上的容器，如 fkf/fke 画着胶囊白底） */
-    private val clearedBgByCover = java.util.ArrayList<Pair<View, android.graphics.drawable.Drawable>>()
-
-    /**
-     * R392：把 bar 里「通往转盘的那条链」以外的兄弟全部 INVISIBLE。
-     * 转盘原地不动 ⇒ 高度天然与发现页/我的页一致；也不会有 removeView/addView 的转场残影。
-     */
-    private fun hideBarExceptWheel(snap: Snapshot): Boolean {
-        val bar = snap.bar ?: return false
-        if (barChildrenHidden) return true
-        val decor = snap.decorRef?.get() ?: return false
-        val act = snap.activityRef?.get() ?: return false
-        val wheel = try {
-            findBarChild(bar, decor, act, "fke") ?: findBarChild(bar, decor, act, "fkb")
-        } catch (_: Throwable) { null } ?: return false
-        if (wheel.visibility != View.VISIBLE) return false
-        hiddenByCover.clear()
-        clearedBgByCover.clear()
-        // 转盘的祖先链（含 bar）：链上的容器要保留可见，但**必须清掉 background**
-        //（R394：胶囊白底就画在链上的 fkf/fke 里 —— 之前只藏兄弟，白底还在）
-        val chain = HashSet<View>()
-        var v: View? = wheel
-        while (v != null) {
-            chain.add(v)
-            if (v === bar) break
-            v = v.parent as? View
-        }
-        fun walk(vg: ViewGroup) {
-            for (idx in 0 until vg.childCount) {
-                val c = vg.getChildAt(idx)
-                if (c === wheel) continue
-                if (chain.contains(c)) {
-                    if (c.background != null) {
-                        clearedBgByCover.add(c to c.background)
-                        c.background = null
-                    }
-                    if (c is ViewGroup) walk(c)
-                } else {
-                    if (c.visibility != View.INVISIBLE) {
-                        c.visibility = View.INVISIBLE
-                        hiddenByCover.add(java.lang.ref.WeakReference(c))
-                    }
-                }
-            }
-        }
-        (bar as? ViewGroup)?.let { walk(it) }
-        barChildrenHidden = hiddenByCover.isNotEmpty()
-        if (!wheel.isShown) {
-            restoreBarChildren()
-            return false
-        }
-        return true
-    }
-
-    /** R392：还原被藏掉的兄弟视图 */
-    private fun restoreBarChildren() {
-        if (!barChildrenHidden && hiddenByCover.isEmpty() && clearedBgByCover.isEmpty()) return
-        try {
-            for (r in hiddenByCover) r.get()?.let { if (it.visibility != View.VISIBLE) it.visibility = View.VISIBLE }
-            hiddenByCover.clear()
-            for ((v, bg) in clearedBgByCover) if (v.background == null) v.background = bg
-            clearedBgByCover.clear()
-        } catch (_: Throwable) {}
-        barChildrenHidden = false
-    }
 
     /** R382：二级页被我们藏掉的那一层（返回主页要还原它，否则胶囊+转盘消失） */
     private var coverHiddenRef: java.lang.ref.WeakReference<View>? = null
