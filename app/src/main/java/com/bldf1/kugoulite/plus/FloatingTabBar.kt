@@ -1174,9 +1174,12 @@ internal object FloatingTabBar {
     private var fragNameCache: String? = null
     private var fragNameCacheAt = 0L
 
-    private fun activeFragmentName(snap: Snapshot): String? {
+    private fun activeFragmentName(snap: Snapshot, force: Boolean = false): String? {
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - fragNameCacheAt < 300L) return fragNameCache
+        // R390：**正在藏的时候不吃缓存** —— 用户实锤「我的页返回快、发现页返回慢」：
+        // 我的页靠 pageId 变化立刻恢复（0ms），发现页靠 fragment 类名（有 300ms 缓存）
+        // ⇒ 最坏要 300+200=500ms 才恢复。这里对"正在藏"的状态每轮询都真实探测一次。
+        if (!force && now - fragNameCacheAt < 300L) return fragNameCache
         fragNameCacheAt = now
         fragNameCache = try {
             val a = snap.activityRef?.get() ?: return null
@@ -1384,7 +1387,7 @@ internal object FloatingTabBar {
         // 原因：这类详情页**不是独立 pageId**（pageId 仍是 discovery），
         // stack/overlayCovering 也判不出来 ⇒ cover=false ⇒ 什么都不做。
         // 处理：直接看当前可见 Fragment 的类名，含 "Detail" 即按二级页处理。
-        val fragName = activeFragmentName(snap)
+        val fragName = activeFragmentName(snap, force = overlayHidden)
         val cover = pageId.startsWith("frag:") ||
             pageId in SECONDARY_PAGE_IDS ||
             (stack != null && overlayCovering(stack)) ||
