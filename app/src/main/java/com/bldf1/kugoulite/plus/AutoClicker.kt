@@ -105,6 +105,8 @@ object AutoClicker {
     private fun tryAutoClickDialog(dialog: Dialog?) {
         try {
             if (dialog == null || !dialog.isShowing) return
+            // R403：付费拦截页的弹窗不自动点击（避免把用户带进付费流程）
+            if (isFeeContext(dialog.context)) return
 
             val decorView = dialog.window?.decorView ?: return
 
@@ -221,8 +223,27 @@ object AutoClicker {
     /**
      * 判断 URL 是否为活动页面
      */
-    private fun isActivityUrl(url: String): Boolean =
-        ACTIVITY_URL_KEYWORDS.any { url.contains(it, ignoreCase = true) }
+    // ⭐ R403（2026-11-02）：付费拦截 H5（musicfees/feeintercept）**禁止注入自动点击 JS**。
+    // 用户实锤（OPPO）：装模块启动后自动签到，随后 FeeInterceptWebActivity 以
+    // 空 WebView 形式挂在最上层（topResumed 但从未 HAS_DRAWN）——自动点击不该
+    // 出现在"用户被引导付费"的页面里。
+    private val FEE_URL_MARKERS = arrayOf("musicfees", "feeintercept")
+
+    private fun isActivityUrl(url: String): Boolean {
+        if (FEE_URL_MARKERS.any { url.contains(it, ignoreCase = true) }) return false
+        return ACTIVITY_URL_KEYWORDS.any { url.contains(it, ignoreCase = true) }
+    }
+
+    /** R403：Dialog 的宿主 Activity 是否为付费拦截页 */
+    private fun isFeeContext(ctx: android.content.Context?): Boolean {
+        var c = ctx
+        var depth = 0
+        while (c != null && depth++ < 6) {
+            if (c.javaClass.name.contains("FeeIntercept")) return true
+            c = (c as? android.content.ContextWrapper)?.baseContext
+        }
+        return false
+    }
 
     /**
      * 排注入任务（按 url 去重）：同一页面只安排一次 3 档延迟注入
