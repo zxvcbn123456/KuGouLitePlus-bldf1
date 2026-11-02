@@ -1406,12 +1406,17 @@ internal object FloatingTabBar {
             pageId in SECONDARY_PAGE_IDS ||
             (stack != null && overlayCovering(stack)) ||
             (fragName != null && fragName.contains("Detail"))
+        // ⭐ R401（2026-11-02）：「摘转盘 / 收转盘」在播放页来回抖（日志 1~2 秒一轮），
+        // 因为 pageId 有时是 "player"、有时又变回 "discovery"，而 cover 判定用的是 pageId
+        // ⇒ 一会儿按二级页摘出去、一会儿按播放页收回来 ⇒ 底部出现白点残影。
+        // 判定改用「pageId 或 当前可见 Fragment 类名含 Player」双条件。
+        val isPlayerPage = pageId == "player" || (fragName?.contains("Player") == true)
         // ⭐ R362c（诊断实验）：**播放页整个跳过 updateOverlayHidden**——
         // R362 只停了 R326/R328 的藏动作，但 !cover 分支的「恢复胶囊+点亮
         // 祖父+reattachWheel」仍在播放页每帧执行（syncPageId 也调 reattachWheel）。
         // OPPO 实锤换场景面板仍不弹。全跳过 = 最小化模块在播放页的 View 操作，
         // 若面板能弹 → 模块 View 操作是根因；若仍不弹 → 转向宿主侧。
-        if (pageId == "player") {
+        if (isPlayerPage) {
             // R398（2026-11-01）：「播放器样式」页的「立即使用」点不动。
             // 根因：R92 把底栏本体 bar.isClickable = true（本意让胶囊吃掉穿透点击），
             // 但播放页我们跳过一切处理，底栏既没我们的填充层、也可能透明/被宿主隐藏
