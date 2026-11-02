@@ -1303,17 +1303,27 @@ internal object FloatingTabBar {
             //   · 二级页（本函数贴底）封面圆 bbox y=2467..2601，圆心 y=2534，
             //     底边距屏底 111px  ⇒ **比我的页低 30px**
             //   33dp 不够，按 30px(=10dp @dpi3) 抬高 ⇒ 43dp。
-            // ⭐ R389（2026-11-01 模板匹配实测，1220x2712）：
-            //   发现页（胶囊内）转盘中心 y=2510
-            //   二级页（本函数贴底）转盘中心 y=2480  ⇒ **高了 30px**（43dp 时）
-            //   ⇒ 回到 33dp（-10dp=30px）正好对齐 2510。
-            // 说明 R368 当年量到"33dp 偏低 30px"，是因为那次 **胶囊还显示着**
-            // （bar 几何不同）；现在二级页胶囊被真正隐藏（R387），基准变了。
-            val bottomPad = (33 * res.displayMetrics.density).toInt()
-            lp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
-            lp.leftMargin = 0
-            lp.topMargin = 0
-            lp.bottomMargin = bottomPad
+            // ⭐ R402（2026-11-02）：**锚定转盘的实时绝对位置**，不再用固定贴底常量。
+            // 历史：68dp→33dp→43dp→33dp 反复调，因为底栏本体的位置本身会变
+            //（5.3.11 实测 fv5 从 2442 挪到 2412，转盘中心 2535→2505），
+            // 固定常量永远追不上 ⇒ 干脆在摘出前读转盘的屏幕坐标，贴回同一位置。
+            val decorTop = locD[1]
+            val anchorTop = locW[1] - decorTop
+            val h = lp.height
+            val sane = anchorTop > 0 && anchorTop + (if (h > 0) h else 156) <= decor.height
+            if (sane) {
+                lp.gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+                lp.leftMargin = 0
+                lp.topMargin = anchorTop
+                lp.bottomMargin = 0
+            } else {
+                // 量不到（转盘尚未布局/坐标为 0）⇒ 退回贴底 33dp（历史实测值）
+                val bottomPad = (33 * res.displayMetrics.density).toInt()
+                lp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+                lp.leftMargin = 0
+                lp.topMargin = 0
+                lp.bottomMargin = bottomPad
+            }
             dv.addView(wheel, lp)
             // ⭐ R391（2026-11-01 用户反馈"从发现页进入列表时会有一帧花屏"）：
             // 摘转盘的这一帧里，胶囊已被隐藏、转盘刚从 bar 挪到 DecorView，
