@@ -1424,6 +1424,18 @@ internal object FloatingTabBar {
                     ModuleLog.log("R398 播放页：关闭底栏点击拦截（防吞底部按钮）")
                 }
             } catch (_: Throwable) {}
+            // ⭐ R400（2026-11-02 用户实锤）：播放页底部飘着一颗小圆盘（转盘）。
+            // 因为我们在这个分支**直接 return**，把"收回转盘"那步跳过了 ——
+            // 从二级页/主页带过来的 detachedWheel 一直挂在 DecorView 上
+            // ⇒ 播放页（原生没有小转盘，它自己是大黑胶）底部多出一颗圆盘，压在播放控件上。
+            // 处理：进播放页先把转盘放回原位，并保持底栏隐藏（原生如此）。
+            try {
+                if (detachedWheel != null) {
+                    reattachWheel(snap)
+                    ModuleLog.log("R400 播放页：已收回转盘")
+                }
+                if (bar.visibility != View.INVISIBLE) bar.visibility = View.INVISIBLE
+            } catch (_: Throwable) {}
             return
         }
         // R198（方案A：保持原生）：二级页**不再隐藏胶囊**。
