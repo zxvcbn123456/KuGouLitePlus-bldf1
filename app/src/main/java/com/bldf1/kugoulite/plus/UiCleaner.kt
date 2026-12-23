@@ -1513,12 +1513,37 @@ object UiCleaner {
                     } else {
                         g93Streak = 0
                     }
+                    // ⭐ 5.3.4：空区块收缩的轮询兜底。
+                    // preDraw 只在「有绘制请求」时回调 ⇒ 页面静止后不再重绘 ⇒ 空白（如
+                    // kg_discovery_rec_card_ads 的 emc 空卡）会一直留着，直到切页才被收。
+                    // 这里在 discovery 页每 800ms 跑一次（有 b7gCache 缓存，成本≈0）。
+                    if (pid == "discovery") try {
+                        val nowE = android.os.SystemClock.uptimeMillis()
+                        if (nowE - lastEmptyPollAt > 800L) {
+                            lastEmptyPollAt = nowE
+                            val decE = act.window?.decorView
+                            if (decE != null) {
+                                var rvE = b7gCache
+                                if (rvE != null && !rvE.isAttachedToWindow) rvE = null
+                                if (rvE == null) {
+                                    rvE = findFeedRecycler(decE)
+                                    if (rvE != null) b7gCache = rvE
+                                }
+                                if (rvE != null) collapseEmptyFeedBlockFast(rvE, act)
+                            }
+                        }
+                    } catch (_: Throwable) {
+                    }
                 }
             } catch (_: Throwable) {
             }
             try { mainHandler.postDelayed(this, 200L) } catch (_: Throwable) {}
         }
     }
+
+    /** 5.3.4：空区块轮询兜底的上次执行时间（800ms 限流） */
+    @Volatile
+    private var lastEmptyPollAt = 0L
 
     @Volatile
     private var pagePolling = false
@@ -3867,7 +3892,12 @@ object UiCleaner {
         } catch (_: Throwable) {
             0
         }
-        val pinned = if (cur == 2) 0 else 2
+        // ⭐ 5.3.4：我的页 pager 只有 2 页（0=音乐 MineMainFragment / 1=赚钱 H5 KGFelxoWebFragment）。
+        // 旧逻辑 `if (cur == 2) 0 else 2` 的 pinned=2 会被 ViewPager clamp 回页 1
+        // ⇒ 拦截完照样停在赚钱页（用户实锤：赚钱入口文字没了，左滑还是进得去赚钱页面）。
+        // 改为钉住页 0：任何 setCurrentItem(1)/手势回弹都退回音乐页；
+        // hidePromoPageContent 继续把页 1 根 INVISIBLE，拖动预览也是空白。
+        val pinned = 0
         val hiddenOk = hidePromoPageContent(pager)
 
         // 重建参数数组：首参改为钉住页，其余参数沿用上次记录/原链参数

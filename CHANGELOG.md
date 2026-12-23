@@ -4,6 +4,23 @@
 
 ---
 
+## v1.3.7 · 赚钱页左滑拦截 + 空区块轮询兜底（2026-12-23）
+
+### 赚钱入口：文字藏了但左滑还能进赚钱页
+- 根因：我的页 pager（SwipeViewPage）只有 2 页（0=音乐 MineMainFragment / 1=赚钱 KGFelxoWebFragment H5），
+  旧的「免费听推广页翻页拦截」把 target=1 改写成 **pinned=2**——2 页 pager 上 `setCurrentItem(2)` 被
+  ViewPager clamp 回 1 ⇒ 照样停在赚钱页（日志实证 `拦截翻页: target=1 cur=1 pinned=2 hidden=false`）。
+- 改法：`pinned = 0`（钉回音乐页）。手势拖动松手 → setCurrentItemInternal(1) 被改写成 0 → 弹回；
+  `hidePromoPageContent` 继续把页 1 根 INVISIBLE（拖动预览也是空白）。
+
+### 发现页空白（kg_discovery_rec_card_ads / emc 空卡）延迟十几秒才收
+- 根因：空区块收缩只挂在 preDraw + scan 上；preDraw 只在有绘制请求时回调，页面静止不重绘 ⇒
+  18:30 冷启出现的空卡一直到 18:35 切页才被收（日志 18:35:28 `空区块·绘制前 收缩: emc 1080x-2 → 1px`）。
+- 改法：R345 的 200ms 页面轮询里，discovery 页每 800ms 兜底跑一次 collapseEmptyFeedBlockFast
+  （b7gCache 缓存 + sig 比对，成本≈0）。
+
+---
+
 ## v1.3.6 · 我的页头部对齐 + 发现页空区块 id 修正（2026-12-23）
 
 ### 我的页（对齐 KuGouLiteModule v1.5.1 的头部处理）
