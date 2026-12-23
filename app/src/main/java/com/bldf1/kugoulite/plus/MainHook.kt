@@ -85,7 +85,7 @@ class MainHook : XposedModule() {
         CardProbe.install(this, classLoader)
 
         // 防检测（签名一致性）
-        if ("integrity" !in skipHooks) IntegrityBypass.install(this)
+        if ("integrity" !in skipHooks) IntegrityBypass.install(this, classLoader)
 
         // 寄生模块设置入口（主界面长按底栏）
         if ("settingsentry" !in skipHooks) SettingsEntry.install(this)

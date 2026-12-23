@@ -4,6 +4,42 @@
 
 ---
 
+## v1.3.5 · 修 v1.3.4 过签空转（ctx 守卫）(2026-12-23)
+
+**v1.3.4 翻车根因**：v1.3.4 的 `hookGetPackageInfo` 用 `chain.thisObject as? Context` 取 Context 再判开关 ——
+但 `ApplicationPackageManager` **不是 Context**（内部字段 mContext），取到永远 null ⇒ `stabilizeSignatures()` 一次都没跑
+（日志实证：装完钩子后 `防检测自检` 仍是 `sig-602869421` = 重签证书 hash，且启动时仍触发 `拦截检测跳转 voo/v-ddd50401`）。
+「首见签名缓存」在老版本里其实也一直空转（同一处守卫）。
+
+**修法**：`contextOf()` 反射 `ApplicationPackageManager.mContext` 拿 Context；拿不到时 `bypassEnabled = true`
+（不因为取不到 ctx 就放掉过签，与 KuGouLiteModule 的 SignatureBypass 一致 —— 它本来就不带开关判断）。
+`stabilizeSignatures` 现在真的把自包签名换成原版 DER（`Signature(原版DER).hashCode() = -664018640`，重签证书 = -602869421）。
+
+**验证**：重启后日志应出现 `防检测: 签名→原版DER (hash=sig-664018640)`，`防检测自检 … sig-664018640`，
+且不再出现 `拦截检测跳转 https://activity.kugou.com/voo/v-ddd50401/index.html`。
+
+---
+
+## v1.3.4 · 5.3.4 过签（官方原版证书）补全（2026-12-23）
+
+**根因**：手机上 HKP 外部模块加载的是「已安装的 com.bldf1.kugoulite.plus」= **v1.3.1**（`规则 id 集合预建 29 个` = v1.3.1 的 29 个 id，日志命中 c6x / ivf 全是 5.3.1 的 id）。
+5.3.4 资源 ID 全量换了一遍（赚钱 tab→dl3、免费听 tab→dl4、免图标→dgt…），v1.3.1 的规则一个都命中不了 ⇒ 赚钱 / 免费听看起来「失效」。
+
+**本版改动：过签（IntegrityBypass.kt）**
+- 5.3.4 的 `libj.so right_signature_or_exit` 硬编码 `MD5(证书DER)=fe4a24d80fcf253a00676a808f62c2c6`，
+  旧版「首见签名缓存」缓的是重签后的证书 ⇒ 比对必挂。
+- 改为把 `getPackageInfo / getCurrentPackageInfo / getInstalledPackages`（含 ParceledListSlice）里
+  自包 `PackageInfo.signatures` 统一换回**官方原版证书 DER（621B）**；无原版证书时才退回首见缓存。
+- 补齐 5.3.4 过签三件：`DetectUtils.a(Context)` 短路、`e()` 恒 true、`c(Context)` 置静态标志 `a=true`；
+  `com.cmic.sso.sdk.e.u.a(Context,String)` 返回原版 DER；`ContextImpl.startActivity` 拦
+  `kugou.com/voo/v-ddd50401` 检测跳转。
+- `MainHook` 把 `defaultClassLoader` 传给 `IntegrityBypass.install(this, classLoader)`。
+
+**验证**：装机后看 HKP 日志 `防检测(过签) 安装完成: packageManager=.. detectUtils=3 cmic=1 jumpBlock=2 origDer=621B`。
+`防检测自检` 两次 hash 应等于原版证书 hashCode（非重签证书）。
+
+---
+
 ## v1.3.3 · 5.3.4 资源 ID 二次校准（2026-12-23）
 
 v1.3.2 把大量"对不上"的规则直接清空了 ID；按 5.3.4 的语义化资源名表（`nl/i`）重新核对后，
