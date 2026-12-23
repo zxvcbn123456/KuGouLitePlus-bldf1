@@ -39,7 +39,7 @@ internal object FloatingTabBarV2 {
     private const val TAG = "FloatingBarV2"
 
     /** 5.3.1 的底栏本体 */
-    private val BAR_IDS = arrayOf("fv5", "fv2")
+    private val BAR_IDS = arrayOf("atl", "fx4")
 
     /** 胶囊左右边距（px，1080 基准按 density 缩放） */
     private const val SIDE_DP = 16f
@@ -249,7 +249,7 @@ internal object FloatingTabBarV2 {
             //   fv5 > **fkk**(NinePatchDrawable)           ← 底部/顶部细线
             // 之前设的 fki/fkj 里，fkj 在这个版本根本不存在，fki 本身 bg=null
             // ⇒ 只设它们等于没生效，胶囊后面照样透出白色。
-            for (bgId in arrayOf("fki", "fkh", "fkk")) {
+            for (bgId in arrayOf("fm3", "fm4", "fm2")) {
                 val bgView = try {
                     val rid = decor.resources.getIdentifier(bgId, "id", decor.context.packageName)
                     if (rid != 0) decor.findViewById<View>(rid) else null

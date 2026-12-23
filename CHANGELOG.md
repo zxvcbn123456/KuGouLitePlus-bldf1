@@ -4,6 +4,77 @@
 
 ---
 
+## v1.3.2 · 5.3.4 适配（2026-12-23）
+
+目标应用改为 **酷狗概念版 5.3.4（versionCode 11640）**。
+
+### 结论：5.3.4 与 5.3.1~5.3.11 的资源 ID **大面积错位**（同名不同物），必须重新映射
+
+逐条比对 `aapt2 dump resources` + 全量 AXML 解析后确认的典型错位：
+
+| 5.3.1~5.3.11 | 语义 | 5.3.4 实际 |
+|---|---|---|
+| `fv5` | 底栏本体 | **弹窗里的 Guideline**（0.651 分隔线） |
+| `asz` / `at0` | tab 容器 / 发现文字 | 聊天页的 TextView / ImageView |
+| `fke` / `fkg` / `fkb` | 播放钮 / 底色 / 转盘 | 全选条（`fkg` 文本是「全选」） |
+| `dg3` / `dg0` / `dg1` / `dg4` | 免图标 / 底板 | **歌曲列表项**（「齐秦」「月亮代表我的心」） |
+| `f5l` / `c69` / `c6c` | 我的页搜索 / 信息中心 / VIP 胶囊 | 未知 FrameLayout / 识曲页图标 / **整页 SlowSmoothSwipeViewPager** |
+| `bsd` | 我的页免费听条 | **FPS 显示器**（`60.00 FPS`） |
+| `at6`/`at7`/`at8` | 底栏角标 | 无关控件 |
+| `gu7`/`gu8`/`gue` | 搜索页 Banner/指示器 | **播放页 3D/AR 场景视图** |
+| `dk8`/`dkd`/`dkc` | 顶栏 tab | 「我要免流量」按钮 / 聊天「已读」 |
+
+若照搬旧 ID，会把这些页面**误藏/误改**（尤其 `c6c` 会藏掉整页、`gu8` 会拆掉 3D 场景）。
+
+### 本版改动
+
+**底栏（FloatingTabBar / V2）** —— 5.3.4 真实层级：
+```
+fx4(ConstraintLayout 底栏外层, 90dp)
+ ├ fm2(FrameLayout) → fm1(HnVisualEffectLayout) → fm3(实心底 View)
+ ├ atl(FrameLayout，tab 区域)
+ │   ├ atm(RelativeLayout) → atn(NavigationImageButton) + ato("发现")
+ │   └ atp(RelativeLayout) → atq(NavigationImageButton) + atr("我的")
+ │        └ atu/atv(角标容器) → att/ats(数字/文字) / atw(红点)
+ └ fly(RelativeLayout 转盘) → flx(封面) + flz(CircleProgressBar) + flw(KGImageView)
+```
+- `CHAIN` = `ato → atm → atl`；`BAR_ID` / `FILL_HOST_ID` = `atl`
+- `HOST_FILL_IDS` = `fm3`；`BG_CLEAR_IDS` = `atl / atm / atp / fx4`
+- 转盘 = `fly`（回退 `flw`）；底栏底色 = `fm3`
+- 底栏几何（高 90dp=270px、胶囊 62dp、侧边 16dp、转盘中心对齐）与 5.3.1 一致，未改参数
+
+**界面净化（UiCleaner）** —— 按 5.3.4 重新制导，**无法确证语义的规则一律清空 ID**（宁可漏藏也不误伤）：
+- 保留/重建：TAB 角标 → `atu/att/atw/atv/ats`；书签 → `dt_/dta/dtb/dtc`
+- 清空（5.3.4 同名 ID 已属其它控件）：`dg3`/`dg0`/`dg1`/`dg4`、`f5i`/`f5l`、`isw`、`ipb`、`c6c`、`f96`、`gu8`、`gu7`、`gue`、`dkd`、`bsd`、`dq4`、`dq6`、`i4z`、`ela`、`bnr`/`fmx`（淘宝/天猫爬升白名单）
+- 停用：`yk`（去创作按钮 ID 门禁）、`g93`（下拉刷新检测）、`dg0` 底板中和逻辑
+
+**类名**（5.3.4 实际包路径）：
+- `…home.discovery.card.presenter.DiscoveryCardPresenter`
+- `…home.discovery.widget.DiscoveryVerticalKGRecyclerView`
+- `…app.ads.tme.views.TmePlayerVideoAdsView`
+
+其余类（`MediaActivity` / `SplashActivity` / `ForeSplashActivity` / `DiscoveryBaseFragment$q` / `floor.b` / `ChannelPostGuideNotice` / `SwipeViewPage` / `ViewPager` / `SlowSmoothViewPager` / `FragmentViewHome` …）与 5.3.4 一致，未改。
+
+### 安装方式（本机走 HKP，无 LSPosed）
+
+酷狗 5.3.4 由 **HKP 2.0-281** 注入（`assets/hkp/`）。HKP 支持外部模块：
+```
+/data/data/com.kugou.android.lite/files/hkp/   或
+/sdcard/Android/data/com.kugou.android.lite/files/hkp/
+  └ external_module.cfg      ← 内容：com.bldf1.kugoulite.plus
+```
+安装本模块 APK 后写入该文件（已自动写入），强停酷狗再打开即可；也可把模块 APK 放进
+`assets/hkp/modules/com.bldf1.kugoulite.plus.apk` 内嵌进酷狗包（一并提供）。
+
+### 已知限制
+
+- 5.3.4 的「发现页顶栏」只有 发现 / 我的 两个 tab，**没有**免费听 tab，相关规则在 5.3.4 无可藏目标
+- 我的页顶栏图标区（搜索/信息中心/设置）在 5.3.4 的布局中未定位到稳定 ID，对应规则本版停用
+- 搜索页 Banner / 频道推荐区在 5.3.4 的容器 ID 未确证，本版停用，避免误伤 3D 场景
+- 以上需真机逐页 dump 后再补，见下个版本
+
+---
+
 ## v1.3.1
 
 适配酷狗概念版 **5.3.11**（versionCode 11614），兼容 5.3.1 ~ 5.3.11。

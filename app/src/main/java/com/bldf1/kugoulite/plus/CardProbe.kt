@@ -28,9 +28,9 @@ object CardProbe {
         "com.kugou.android.app.home.discovery.protocol.DiscoveryCardProtocol\$a",
         // R65：插入/协议的**全部驱动方**都在 presenter 里（堆栈实锤），
         // 把它也纳入计数就能回答"是驱动停了，还是驱动还在但不出活"
-        "com.kugou.android.app.home.discovery.DiscoveryCardPresenter",
-        "com.kugou.android.app.home.discovery.presenter.DiscoveryCardPresenter",
-        "com.kugou.android.app.home.discovery.v5.presenter.DiscoveryCardPresenter"
+        "com.kugou.android.app.home.discovery.card.presenter.DiscoveryCardPresenter",
+        "com.kugou.android.app.home.discovery.card.presenter.DiscoveryCardPresenter",
+        "com.kugou.android.app.home.discovery.card.presenter.DiscoveryCardPresenter"
     )
 
     private val counts = HashMap<String, Int>()
