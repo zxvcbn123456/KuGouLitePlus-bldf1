@@ -70,6 +70,26 @@ jobs:
       - name: 生成 local.properties
         run: echo "sdk.dir=$ANDROID_HOME" > local.properties
 
+      - name: 还原签名文件
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KS_KEYPASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "未配置 KEYSTORE_BASE64，回退 debug 签名"
+            exit 0
+          fi
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.p12"
+            echo "storePassword=$KS_PASS"
+            echo "keyAlias=$KS_ALIAS"
+            echo "keyPassword=$KS_KEYPASS"
+          } > keystore.properties
+          echo "签名文件就绪: $(wc -c < "$RUNNER_TEMP/release.p12") bytes"
+
       - name: 编译
         env:
           TASK: ${{ github.event.inputs.task || 'assembleRelease' }}
