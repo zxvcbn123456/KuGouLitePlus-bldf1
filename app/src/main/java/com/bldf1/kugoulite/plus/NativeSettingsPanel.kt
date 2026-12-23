@@ -131,7 +131,7 @@ internal class NativeSettingsPanel private constructor(
         // ⚠️ 必须与 module.prop 的 source 保持一致（面板「关于」里展示/跳转的就是它）。
         //    此前是作者主页 https://github.com/bldf1 ⇒ 用户点「关于」里的链接跳到的是作者主页，
         //    而不是仓库（用户实锤模块设置界面的关于没有更新）。已改为仓库地址。
-        private const val REPO_URL = "https://github.com/bldf1/KuGouLitePlus"
+        private const val REPO_URL = "https://github.com/zxvcbn123456/KuGouLitePlus-bldf1"
 
         /**
          * 背景重录间隔 ms。
