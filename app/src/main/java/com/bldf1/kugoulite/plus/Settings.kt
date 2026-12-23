@@ -166,7 +166,12 @@ object Settings {
     private val featureCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     fun isFeature(ctx: Context, key: String): Boolean =
-        featureCache.getOrPut(key) { getPrefs(ctx).getBoolean(key, true) }
+        featureCache.getOrPut(key) {
+            // ⭐ 5.3.4：用户要求「去我的页分类栏」保持关闭 —— 该键默认 false
+            //（其余开关仍旧默认 true）。已手动开启过的机器以已存值为准。
+            val def = key != KEY_UI_MINE_TAB_BAR
+            getPrefs(ctx).getBoolean(key, def)
+        }
 
     /**
      * 直读开关（**绕过** [featureCache]）。
