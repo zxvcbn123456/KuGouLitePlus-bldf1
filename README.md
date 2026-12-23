@@ -1,5 +1,7 @@
 # 酷狗概念版+ (KuGouLitePlus)
 
+> **迁移说明**：本仓库是 [gitee.com/wangleiwanggg/KuGouLitePlus](https://gitee.com/wangleiwanggg/KuGouLitePlus)（原作者 bldf1，Apache-2.0）的迁移副本，原 GitHub 地址 `github.com/bldf1/KuGouLitePlus` 已不可访问。源码未做功能改动，仅把 `module.prop` 的 `source` 与设置面板的 `REPO_URL` 指向本仓库，并新增 GitHub Actions 自动构建。
+
 LSPosed 模块：为酷狗概念版（`com.kugou.android.lite`）提供每日 VIP 自动领取、界面净化、悬浮底栏、词幕歌词提供等增强功能。
 
 **模块无独立界面** — 安装并在 LSPosed 中启用后，在酷狗概念版内**长按底栏超过 0.8 秒**呼出设置面板，全部开关即改即生效，无需重启。
