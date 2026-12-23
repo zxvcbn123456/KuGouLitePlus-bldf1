@@ -3897,7 +3897,13 @@ object UiCleaner {
         // ⇒ 拦截完照样停在赚钱页（用户实锤：赚钱入口文字没了，左滑还是进得去赚钱页面）。
         // 改为钉住页 0：任何 setCurrentItem(1)/手势回弹都退回音乐页；
         // hidePromoPageContent 继续把页 1 根 INVISIBLE，拖动预览也是空白。
-        val pinned = 0
+        // ⭐ v1.3.11：回到「按当前页分流」——只有已经在页 1（赚钱）时才钉回 0。
+        // 5.3.4 启动时应用自己也会调 setCurrentItem(1)（cur=0 → target=1，
+        // 见 19:52:17.800 日志）；v1.3.7 把它一并钉成 0 后，第二次启动发现页
+        // 变全空白（用户 19:52:21 截图；全部开关关掉也复现 ⇒ 就是这条不带开关的 hook）。
+        // 旧版（pinned=2）启动时不会出这问题 ⇒ cur==0 恢复旧行为 2，
+        // cur==1（左滑进赚钱那一下）才钉 0。
+        val pinned = if (cur == 1) 0 else 2
         val hiddenOk = hidePromoPageContent(pager)
 
         // 重建参数数组：首参改为钉住页，其余参数沿用上次记录/原链参数
