@@ -4,6 +4,22 @@
 
 ---
 
+## v1.3.9 · 去发现页下拉「二楼」容器（2026-12-23）
+
+bldf1 原来只有「频道手势拦截」（floor.b.i 拦频道 fragment），没有 5.3.4 behaviors 包的两个 hook
+⇒ 下拉还是把「二楼」容器拉出来：一张空白页 + 底部「回到首页」条。
+按 KuGouLiteModule 的 NoSecondFloor（5.3.4 已验证）移植 `NoSecondFloor.kt`：
+
+| Hook | 作用 |
+|---|---|
+| `PullStatusBehavior.onDependentViewChanged(…,3)` after | 状态字段 `k` 5（进二楼）→ 3（释放刷新），只停在下拉刷新 |
+| `PullStatusBehavior.C()` 短路 | 进二楼 + 震动触发点直接 return |
+| `SecondFloorContainerBehavior.onLayoutChild / onDependentViewChanged` after | 容器（字段 `l`）强制 GONE + alpha 0 |
+
+新开关 `去发现页二楼`（`ui_second_floor`，默认开）；MainHook 注册 `secondfloor`（debug_skip_secondfloor 可跳过）。
+
+---
+
 ## v1.3.8 · 「去我的页分类栏」默认关闭（2026-12-23）
 
 - 用户要求 `去我的页分类栏`（`KEY_UI_MINE_TAB_BAR` = `ui_mine_tab_bar`）保持关闭。

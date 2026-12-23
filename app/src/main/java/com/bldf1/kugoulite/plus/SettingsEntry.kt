@@ -608,6 +608,7 @@ object SettingsEntry {
                     row(Settings.KEY_UI_FREE_LISTEN_ICON, "去免费听图标", "隐藏发现页顶栏的免费听小图标"),
                     row(Settings.KEY_UI_FREE_LISTEN_BLOCK, "去免费听区块", "隐藏 feed 里的「免费听」推荐区块"),
                     row(Settings.KEY_UI_CHANNEL, "去频道推荐", "隐藏发现页的「频道推荐」区块"),
+                    row(Settings.KEY_UI_SECOND_FLOOR, "去发现页二楼", "下拉不再进入「二楼」容器（保留下拉刷新）"),
                     row(Settings.KEY_UI_PLAY_AD, "去播放页广告", "隐藏播放页广告视图（含视频广告）"),
                     row(Settings.KEY_UI_PLAY_BOOKMARK, "去播放页书签", "隐藏播放页顶部的书签栏"),
                     row(Settings.KEY_UI_WEEKLY_WELFARE, "去每周福利条", "隐藏播放页的「每周福利」条"),

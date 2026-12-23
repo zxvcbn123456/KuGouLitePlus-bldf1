@@ -96,6 +96,9 @@ class MainHook : XposedModule() {
         // 频道页「发帖引导条」源头拦截（「开启美好的一天」+ 去发布，5 秒后自行滑出）
         if ("postguide" !in skipHooks) ChannelPostGuideBlocker.install(this, classLoader)
 
+        // 5.3.4 去发现页下拉「二楼」容器（保留下拉刷新）
+        if ("secondfloor" !in skipHooks) NoSecondFloor.install(this, classLoader)
+
         // 词幕(Lyricon)歌词提供器 —— 只在 .support 进程真正安装（MediaSession 在那边）
         if ("lyricon" !in skipHooks) LyriconBridge.install(this, classLoader, processName)
 
