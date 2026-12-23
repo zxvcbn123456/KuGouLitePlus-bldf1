@@ -282,7 +282,7 @@ object UiCleaner {
         // （L-O-V-E 歌显示「咱一起自律」、另曲显示「伤感」）→ 不能按文本匹配，
         // 用 ID 制导 + 高度区间门禁（真机 y≈1833/2712≈0.68）限制到播放页该位置。
         Rule(Settings.KEY_UI_PLAY_DISCIPLINE, "咱一起自律入口",
-            listOf(), listOf(), idNames = listOf(),),
+            listOf(), listOf(), idNames = listOf("dqy"),),
         // ⚠️ R66：本规则关键词只有「广告/推广」两个**极通用的短词**，且**既无页面门禁也无 ID 门禁**
         // ⇒ 会在**其它页面**的正文里误命中。真机实锤（flashscan）：冷启留在发现页时，
         // feed 的**推荐语槽位 b5w** 文本为「7 推荐 - 你是那场电影 而我只是那场电影中的那段广告」
@@ -333,7 +333,7 @@ object UiCleaner {
         //    （日志印证：搜索页有推广卡片/指示器记录，唯独没有 Banner 记录）。
         // 改为直接藏容器 gu8（搜索页专属 id），去掉错误的 Activity 门禁。
         Rule(Settings.KEY_UI_SEARCH_BANNER, "搜索推广Banner",
-            listOf(), listOf(), idNames = listOf()),
+            listOf(), listOf(), idNames = listOf("gw_")),
         // ⭐ R100：搜索页默认页下方的**频道推荐区**（推荐/周榜/次元/AI… tab + 卡片列表）。
         // 祖先链真机实锤（模块内遍历，adb 的 uiautomator/dumpsys 都被该页动画挡住）：
         //   KGUIFrameLayout/gu7 < FrameLayout < ViewPager/**gue** < FrameLayout/**gub**
@@ -349,7 +349,7 @@ object UiCleaner {
         // gub 只是卡片右上角的「更多」链接(646,1084-767,1138)——藏它没意义。
         // 改为只藏 gue 整块。风险：gue 若在别处复用会误伤，故保留 ancestorIdNames 兜底。
         Rule(Settings.KEY_UI_SEARCH_CHANNEL, "搜索页频道推荐",
-            listOf(), listOf(), idNames = listOf()),
+            listOf(), listOf(), idNames = listOf("gwg")),
         Rule(Settings.KEY_UI_MEMBER_BAR, "会员栏",
             listOf("VipBar", "MemberBar", "VipBanner"), listOf("开通会员", "开通概念版", "即将过期", "自动续费")),
         Rule(Settings.KEY_UI_MEMBER_WIDGET, "会员控件",
@@ -383,7 +383,7 @@ object UiCleaner {
         Rule(Settings.KEY_UI_LOGIN_GUIDE, "登录引导",
             listOf("LoginGuide", "GuideLogin", "LoginTip"), listOf("登录后畅听", "立即登录")),
         Rule(Settings.KEY_UI_FREE_LISTEN_ENTRY, "免费听入口",
-            listOf(), listOf(), idNames = listOf()),
+            listOf(), listOf(), idNames = listOf("dl4")),
         // R203（5.3.1 适配）：顶栏右侧图标位 5.3.1 变为 dg3(搜索)/f5l(免图标)/
         // c69(信息中心)/f5m(设置)。5.3.0 的 dg0 保留以兼容旧版。
         // 注意 5.3.1 的页面也会同时命中 dg3/c69/f5m 这些新 id，但本规则只列 dg0/f5l，
@@ -392,7 +392,7 @@ object UiCleaner {
         // 之前错认成 c69（实为搜索图标 f5l 的位置）⇒ 免图标一直没藏。
         // 同一个 dg3 在发现页是父 dg4（已由 R209 单独处理），用 parentIdNames 区分。
         Rule(Settings.KEY_UI_FREE_LISTEN_ICON, "我的页免图标",
-            listOf(), listOf(), idNames = listOf(),
+            listOf(), listOf(), idNames = listOf("dgt"),
             // ⚠️ 不能连父：dg3 的父就是 api（整个右侧图标区三兄弟的父）
             // ⇒ hideParentLevels=1 会把搜索/设置图标一起藏掉（实测三图标全消失）。
             // dg3 本身是 126x126 的 ImageView（含圆形底），只藏它自己即可。
@@ -426,7 +426,7 @@ object UiCleaner {
             // 才让我想起：dumpsys 实证 我的页赚钱(dkc) 挂在 TwoViewSwitchLayout(0,0-1220,144) 内，
             // 而发现页乐库(dkc) 在它之外的另一个 MainTopImageView(216,174-318,228) 上。
             // ⇒ 这个老办法在 5.3.1 依然有效，我之前 R246 断言「无解」是错的。
-            listOf(), listOf(), idNames = listOf(),
+            listOf(), listOf(), idNames = listOf("dl3"),
             // ⭐ R72 定稿：只靠 `ancestorClass` + `requireMinePage` 两道门禁。
             //   真机 dump 实锤（v5.2.9）：发现页顶栏的 dk_（乐库 tab）与我的页顶栏的 dk_
             //   （赚钱入口）**同类同 ID**（都是 MainTopImageView），但**祖先链不同**——
@@ -454,8 +454,9 @@ object UiCleaner {
         // 用户实锤）；apj=昵称右侧「会员中心」图标（KGTransImageView，desc
         // 命中但不走 setText/TextView 分支，必须 ID 制导）
         Rule(Settings.KEY_UI_MINE_MEMBER_BADGE, "我的页会员角标",
-            // R206: c6x = 5.3.1 头像卡右上角蓝色 V 角标(1099-1166,314-415)
-            listOf(), listOf(), idNames = listOf("c6x")),
+            // 5.3.4: c71/c72 = imgUserVip(会员中心图标), izb = user_vip_symbol(VIP 标识)
+            // ⚠️ 5.3.4 的 c6x 是顶栏「信息中心」图标，不能再用（会误藏信息中心）
+            listOf(), listOf(), idNames = listOf("c71", "c72", "izb")),
         // 账号徽章：c6b=Lv.1 等级容器（iue/iug），ivf=「勋章」胶囊
         // ⭐ R191：撤销 R188 的 hideParentLevels=1 —— 连父藏会连整块信息区
         //（昵称 Willie / Lv.1 / 超级徽章都在同一个父容器里）一起 GONE，
@@ -486,13 +487,13 @@ object UiCleaner {
         // 藏掉乐库」是误判（乐库是 5.3.0 的 tab，5.3.1 里根本不存在）。
         // 用 parentIdNames=[fe7] 限定。
         Rule(Settings.KEY_UI_DISCOVERY_FREE_TAB, "发现页免费听 tab",
-            listOf(), listOf(), idNames = listOf(),
+            listOf(), listOf(), idNames = listOf("dl4"),
             parentIdNames = listOf()),
         // R207: 5.3.1 免费听整块 bsd(54-1166, 702-882，含图标+文字+蓝线)。
         // ⚠️ 必须**单独一条规则、不连父**：曾把它并进「免费听图标」(带 hideParentLevels=1)
         // ⇒ 该规则整体爬升，而 bsd 的父是整张头像卡 ⇒ 整页内容被清空。
         Rule(Settings.KEY_UI_MINE_FREE_BAR, "我的页免费听条",
-            listOf(), listOf(), idNames = listOf()),
+            listOf(), listOf(), idNames = listOf("bt2")),
         // R246 曾试图建独立规则处理 dkc，四种门禁（requireMinePage / ancestorIdNames /
         // parentIdNames / pageIds）全部失败后删除。**R247 改用 R72 的 ancestorClass 成功**
         // —— 见上方「我的页赚钱入口」规则的 idNames=["dk_","dkc"]。
@@ -508,7 +509,9 @@ object UiCleaner {
         // 5.3.0 的 c6b/ivf 保留以兼容旧版。
         // ⚠️ 只列徽章自身容器，不能连父藏（R191 血泪：会连昵称一起藏）。
         Rule(Settings.KEY_UI_MINE_MEDAL, "我的页等级勋章",
-            listOf(), listOf(), idNames = listOf("c6b", "ivf")),
+            // 5.3.4: iy1 = user_medal_entry_layout（勋章入口）
+            // ⚠️ 5.3.4 的 ivf 是 userMainLayout_user_content（整块头像+昵称区），不能再藏
+            listOf(), listOf(), idNames = listOf("iy1")),
         // 我的页右上角搜索图标（Round 26，用户要求移除）：apg 是我的页顶栏
         // 四图标容器（dg0/f5i/c67/f5j = 免|搜索|信息中心|设置），只摘 f5i。
         // ⚠️ 用**父容器 ID 门禁**而非页面门禁：父容器在挂载瞬间就确定 → 绘制
@@ -517,12 +520,12 @@ object UiCleaner {
         // 不是 apg。旧规则两个条件都不成立 ⇒ 搜索图标一直没藏。
         // 「信息中心」是 f5m(1070-1196)，必须保留 ⇒ 只藏 f5l。
         Rule(Settings.KEY_UI_MINE_SEARCH, "我的页搜索图标",
-            listOf(), listOf(), idNames = listOf(),
-            requireMinePage = true),
+            // 5.3.4: f73 = main_search_btn（仅 abu 一处）
+            listOf(), listOf(), idNames = listOf("f73")),
         // ⭐ R235：「福利与活动」两个入口（isw 整行：iu1 左 iu2 右），用户要求隐藏。
         Rule(Settings.KEY_UI_MINE_WELFARE, "我的页福利入口",
-            listOf(), listOf(), idNames = listOf(),
-            requireMinePage = true),
+            // 5.3.4: iwg = user_center_task_container（「福利与活动」整卡）
+            listOf(), listOf(), idNames = listOf("iwg")),
         // 我的页右上角「信息中心/设置」图标的红点（Round 46，真机 dump 实锤）：
         // 信息中心 c67 的红点 = 无 ID FrameLayout → c6_(红点底 ImageView)+ip9(数字
         // TextView)；设置 f5j 的红点 = f5k(15x15 小圆点)。只藏叶子，图标本体保留。
@@ -537,7 +540,8 @@ object UiCleaner {
             // ⭐ R249（全跳 dump 实证）：红点是 **ipb**(1010,160-1049,211, t="14")，
             // 父容器 c69 是消息图标(932,138-1058,264)。同区还有 c6b 但那个 id
             // 与「我的页等级勋章」复用 ⇒ 只用 ipb，并用 c69 祖先门禁限定在消息图标内。
-            listOf(), listOf(), idNames = listOf(),
+            // 5.3.4: c70=imgUserMsgCount(信息中心红点) / irs=txtUserMsgCount(数字) / f75=main_setting_red_point
+            listOf(), listOf(), idNames = listOf("c70", "irs", "f75"),
             ancestorIdNames = listOf()),
         // ⚠️ R87：底栏有**两套**角标容器（都在 kg 导航栏布局 res/z/ae5.xml，
         // 5 个 id 均只此一处使用、零复用）：
@@ -564,14 +568,14 @@ object UiCleaner {
         // R252：gu4 已在 R250 清空（5.3.1 用 gu7，见下方 R221 那条），此条已完全空转，
         // 一并去掉 Activity 门禁避免误导（留着空规则无害，但没有意义再去拦 Activity）。
         Rule(Settings.KEY_UI_SEARCH_INDICATOR, "搜索推广指示器",
-            listOf(), listOf(), idNames = listOf()),
+            listOf(), listOf(), idNames = listOf("gw9")),
         // R221（5.3.1 适配）：gu7 单独一条、**不带 requireActivityName 静态门禁**。
         // 原因：requireActivityName 在 setId 阶段依赖 currentActivity，
         // 那一刻未必已是 Search ⇒ 门禁失败 ⇒ 退化到 4 秒扫描 ⇒（已绘制=是）闪现。
         // 已实测：gu7/gu4 在发现页与「我的」页都不存在（搜索页专属 id），
         // 因此去掉 Activity 门禁是安全的。gu4 因历史原因保守保留原门禁。
         Rule(Settings.KEY_UI_SEARCH_INDICATOR, "搜索推广指示器(531)",
-            listOf(), listOf(), idNames = listOf()),
+            listOf(), listOf(), idNames = listOf("gw9")),
         // ⭐ R174：本规则只按 id=ezd + y>10% 判定，**没有页面门禁**。
         // 但 ezd 在「我的」页也被复用（同 ID 跨页复用的老坑）⇒ 在「我的」页把宿主的
         // 正常 VIP 条藏掉、宿主立刻还原、我们再藏 —— 无限拉锯，实测该页每秒触发
@@ -598,7 +602,8 @@ object UiCleaner {
         // ⚠️ R236：c6a 在 5.3.1 也是**头像**（106,344-271,492）⇒ 误伤。
         // 真正的「2天后过期」胶囊是 c6c（304,412-418,492，desc="会员中心"）。
         Rule(Settings.KEY_UI_VIP_EXPIRE, "VIP过期胶囊",
-            listOf(), listOf(), idNames = listOf()),
+            // 5.3.4: iwh = user_center_vip_tip_container（会员中心/过期提示胶囊）
+            listOf(), listOf(), idNames = listOf("iwh")),
         Rule(Settings.KEY_UI_VIP_LOOK_BAR, "VIP去看看残条",
             listOf(), listOf(), idNames = listOf()),
         // 播放页「随性分享」按钮（用户要求移除，2026-10-22）。
@@ -867,7 +872,8 @@ object UiCleaner {
     //   5.3.1 已收藏态   : elt(FrameLayout) / cdy(ImageView)
     //   5.3.1 未收藏态   : dt_(ViewGroup)   / dta(ImageView)
     // 三套实现共用同一位置(1062-1175,126-239)，按歌曲收藏状态切换 ⇒ 必须全部覆盖。
-    private val BOOKMARK_IDS = setOf("dt_", "dta", "dtb", "dtc")
+    // 5.3.4: dup = kg_player_song_fav_iv / duq = kg_player_song_fav_webp（收藏按钮）
+    private val BOOKMARK_IDS = setOf("dup", "duq")
 
     /**
      * ⭐ R228（2026-10-23）：书签 id 是否真的在播放页。
@@ -908,7 +914,8 @@ object UiCleaner {
             if (v.width <= 0 || v.height <= 0) {
                 val p = v.parent as? View ?: return false
                 val pn = resourceName(p)
-                return pn == "dt9" || (p.parent as? View)?.let { resourceName(it) } == "dt9"
+                // 5.3.4: 收藏按钮挂在 kg_player_song_menu_layout(dvr) 里
+                return pn == "dvr" || (p.parent as? View)?.let { resourceName(it) } == "dvr"
             }
             val loc = IntArray(2)
             v.getLocationOnScreen(loc)
@@ -3987,7 +3994,7 @@ object UiCleaner {
      * 统一走这里，以后换版本只改这一处。
      */
     private fun isSectionTitleId(rn: String?): Boolean =
-        rn == "b6b" || rn == "b6d" || rn == "title"
+        rn == "b6b" || rn == "b6d" || rn == "b72" || rn == "title"
 
     private fun isRecycleContainer(v: View): Boolean {
         val cn = v.javaClass.name

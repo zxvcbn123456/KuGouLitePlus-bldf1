@@ -4,6 +4,49 @@
 
 ---
 
+## v1.3.3 · 5.3.4 资源 ID 二次校准（2026-12-23）
+
+v1.3.2 把大量"对不上"的规则直接清空了 ID；按 5.3.4 的语义化资源名表（`nl/i`）重新核对后，
+这些控件在 5.3.4 其实**都在，只是换了 id**。本版逐条重新对齐，并修掉两处 v1.3.2 的误伤。
+
+### 我的页（abs / abu / aez）
+| 功能 | 5.3.4 id | 语义名 |
+|---|---|---|
+| 赚钱 tab | `dl3` | kg_music_b_button（TwoViewSwitchLayout 内） |
+| 搜索图标 | `f73` | main_search_btn |
+| 「免」图标 | `dgt` | kg_listen_free_button |
+| 会员角标 / 会员图标 | `c71` / `c72` / `izb` | imgUserVip / imgUserVip_layout / user_vip_symbol |
+| 等级勋章 | `iy1` | user_medal_entry_layout |
+| 顶栏红点 | `c70` / `irs` / `f75` | imgUserMsgCount / txtUserMsgCount / main_setting_red_point |
+| 福利入口 | `iwg` | user_center_task_container |
+| VIP 过期胶囊 | `iwh` | user_center_vip_tip_container |
+| 我的页免费听条 | `bt2` | free_mode_layout_container |
+
+⚠️ 修正 v1.3.2 两处误伤：
+- `c6x` 在 5.3.4 是顶栏「信息中心」图标（旧「会员角标」规则会把它藏掉，信息中心消失）
+- `ivf` 在 5.3.4 是 `userMainLayout_user_content`（整块头像+昵称区），旧「等级勋章」规则会把整个头部藏掉
+
+### 发现页（ab7）
+- 免费听 tab：`dl4`（kg_music_c_button）；乐库 tab 是 `dl3`（与我的页「赚钱」同 id，由 ancestorClass=TwoViewSwitchLayout 区分）
+
+### 搜索页（b64 / b67）
+- 推广 Banner：`gw_`（search_main_banner_layout）
+- 推广指示器：`gw9`（search_main_banner_indicator）
+- 频道推荐区：`gwg`（search_main_channel_layout）
+
+### 播放页
+- 「咱一起自律」频道入口：`dqy`（kg_player_channel_layout）
+- 书签（收藏）：`dup` / `duq`（kg_player_song_fav_iv / fav_webp），父容器门禁 `dt9` → `dvr`
+
+### 区块标题
+- `isSectionTitleId` 补 `b72`（5.3.4 的 discovery_card_title 槽位，频道推荐 / 推荐卡标题）
+
+### 仍待确认
+- 淘宝推广条 / 天猫活动卡容器、发现页 Banner 槽位、VIP 去看看残条、播放页「每周福利」与「随性分享」的容器 id 在 5.3.4 未找到对应（文本规则仍在，整卡可能残留）
+- 设置页根 id 仍是 5.3.11 的 `av7`
+
+---
+
 ## v1.3.2 · 5.3.4 适配（2026-12-23）
 
 目标应用改为 **酷狗概念版 5.3.4（versionCode 11640）**。
