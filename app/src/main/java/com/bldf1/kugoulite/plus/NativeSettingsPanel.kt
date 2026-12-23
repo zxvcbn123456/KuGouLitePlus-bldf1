@@ -384,6 +384,13 @@ internal class NativeSettingsPanel private constructor(
                     setLineSpacing(3f * dp, 1f)
                 })
                 addView(TextView(ctx).apply {
+                    text = "本仓库为转发：原作者 bldf1，原仓库 gitee.com/wangleiwanggg/KuGouLitePlus（Apache-2.0）"
+                    setTextColor(p.textSecondary)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setPadding(0, px(5f), 0, 0)
+                    setLineSpacing(3f * dp, 1f)
+                })
+                addView(TextView(ctx).apply {
                     text = REPO_URL
                     setTextColor(p.accent)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
