@@ -102,6 +102,9 @@ class MainHook : XposedModule() {
         // 5.3.4 「领取会员」H5 弹窗源头掐掉（FeeInterceptWebActivity.onCreate → finish）
         if ("vipweb" !in skipHooks) VipWebPopupBlocker.install(this, classLoader)
 
+        // 5.3.4 去「免」字入口（ListenFreeEntry.canShowEntry 恒 false → 容器不留）
+        if ("freeentry" !in skipHooks) FreeEntryBlocker.install(this, classLoader)
+
         // 词幕(Lyricon)歌词提供器 —— 只在 .support 进程真正安装（MediaSession 在那边）
         if ("lyricon" !in skipHooks) LyriconBridge.install(this, classLoader, processName)
 

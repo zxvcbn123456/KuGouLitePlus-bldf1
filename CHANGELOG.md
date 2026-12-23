@@ -4,6 +4,24 @@
 
 ---
 
+## v1.3.12 · 去「免」字入口改走源头（ListenFreeEntry），不留容器（2026-12-23）
+
+用户：发现页「免」字没了但外面的容器（白圆底）还在。
+原因：UiCleaner 只把 `dl4`（MainTopImageView，「免」字图）GONE，容器是另一个 view。
+
+新增 `FreeEntryBlocker.kt`（照 KuGouLiteModule NoFreeEntry 的 5.3.4 坐标）—— 四个入口开关恒 false，
+入口整块不创建，图标+容器一起没有：
+
+| 类 | 方法 |
+|---|---|
+| `com.kugou.android.app.home.discovery.ListenFreeEntry` | `q()` static 桥 |
+| `ListenFreeEntry$Companion` | `canShowEntry()` / `canShowEntry(boolean)` |
+| `ListenFreeEntryV5HomePage$Companion` | `canShowEntry()` |
+
+- 沿用开关 `ui_free_listen_entry`（「免费听入口」，默认开）；MainHook 注册 `freeentry`。
+
+---
+
 ## v1.3.11 · 修「第二次打开发现页全空白」：promo 翻页 hook 恢复 cur 分流（2026-12-23）
 
 用户复现：装上 v1.3.9 / v1.3.10 后，第二次启动发现页整页空白（19:29:02 与 19:52:21 两张截图），
