@@ -99,6 +99,9 @@ class MainHook : XposedModule() {
         // 5.3.4 去发现页下拉「二楼」容器（保留下拉刷新）
         if ("secondfloor" !in skipHooks) NoSecondFloor.install(this, classLoader)
 
+        // 5.3.4 「领取会员」H5 弹窗源头掐掉（FeeInterceptWebActivity.onCreate → finish）
+        if ("vipweb" !in skipHooks) VipWebPopupBlocker.install(this, classLoader)
+
         // 词幕(Lyricon)歌词提供器 —— 只在 .support 进程真正安装（MediaSession 在那边）
         if ("lyricon" !in skipHooks) LyriconBridge.install(this, classLoader, processName)
 

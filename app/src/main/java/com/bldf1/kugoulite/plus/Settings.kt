@@ -71,6 +71,8 @@ object Settings {
     const val KEY_UI_MINE_TAB_BAR = "ui_mine_tab_bar"
     /** 发现页下拉「二楼」容器（5.3.4: PullStatusBehavior / SecondFloorContainerBehavior） */
     const val KEY_UI_SECOND_FLOOR = "ui_second_floor"
+    /** 领取会员 H5 弹窗（5.3.4: FeeInterceptWebActivity → finish） */
+    const val KEY_UI_VIP_WEB_POPUP = "ui_vip_web_popup"
     const val KEY_UI_MINE_EARN = "ui_mine_earn"
     const val KEY_UI_MINE_MEDAL = "ui_mine_medal"
     const val KEY_UI_MINE_SEARCH = "ui_mine_search"

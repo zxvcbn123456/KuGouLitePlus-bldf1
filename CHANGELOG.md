@@ -4,6 +4,31 @@
 
 ---
 
+## v1.3.10 · 去「领取会员」H5 弹窗（2026-12-23）
+
+用户反馈：v1.3.9 装上后第二次启动「发现页全空白」+ 居中 toast「网络不佳，请稍候...」。
+日志（19:28:57 那次启动）实锤不是发现页本身：
+
+```
+19:28:59.113 检测到活动WebView: https://activity.kugou.com/getvips/v-4163b2d0/dialogCheck.html?source_id=90132
+19:28:59.122 检测到活动Activity: ...feeintercept.FeeInterceptWebActivity
+19:28:59.126 DIAG addView: ... | 正在加载...|无法连接网络|点击重试|
+19:28:59.145 页面切换 SupportRequestManagerFragment -> FeeInterceptWebFragment   ← 整页空白
+19:29:01/03/05 已注入自动点击JS（AutoClicker 对 getvips 页反复点「领取」）
+19:29:02/06 页面来回开关 4 次，之后才回 discovery
+```
+
+⇒ 空白是「领取VIP」H5 弹窗（FeeInterceptWebActivity / FeeInterceptWebFragment）自动弹出来、WebView 加载失败
++ 底栏仍高亮「发现」造成的。
+
+新增 `VipWebPopupBlocker.kt`（照 KuGouLiteModule 5.3.21 的「去领取会员Web弹窗」做法）：
+hook `FeeInterceptWebActivity.onCreate(Bundle)` → proceed 之后 `finish()`（super 后 finish，生命周期完整）。
+
+- 新开关 `去领取会员Web弹窗`（`ui_vip_web_popup`，默认开）；MainHook 注册 `vipweb`（`debug_skip_vipweb` 可跳过）。
+- 关掉开关恢复原行为（手动点「设为铃声」这类付费拦截页会正常弹出）。
+
+---
+
 ## v1.3.9 · 去发现页下拉「二楼」容器（2026-12-23）
 
 bldf1 原来只有「频道手势拦截」（floor.b.i 拦频道 fragment），没有 5.3.4 behaviors 包的两个 hook

@@ -625,6 +625,7 @@ object SettingsEntry {
                     row(Settings.KEY_UI_MINE_MEMBER_BADGE, "去我的页会员角标", "隐藏我的页头像旁的会员角标与图标"),
                     row(Settings.KEY_UI_VIP_EXPIRE, "去VIP过期胶囊", "隐藏 VIP 过期提示胶囊"),
                     row(Settings.KEY_UI_VIP_LOOK_BAR, "去VIP去看看残条", "隐藏「VIP去看看」残留条"),
+                    row(Settings.KEY_UI_VIP_WEB_POPUP, "去领取会员Web弹窗", "关掉自动弹出的「领取VIP」H5 页（FeeInterceptWebActivity 直接关闭）"),
                     row(Settings.KEY_UI_MINE_TAB_BAR, "去我的页分类栏", "隐藏我的页的分类 tab 栏"),
                     row(Settings.KEY_UI_MINE_EARN, "去我的页赚钱入口", "隐藏我的页的「赚钱」入口"),
                     row(Settings.KEY_UI_MINE_CARD, "去我的页白卡", "隐藏我的页头像区的白色大卡片底与右上豁口"),
