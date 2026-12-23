@@ -626,6 +626,7 @@ object SettingsEntry {
                     row(Settings.KEY_UI_VIP_LOOK_BAR, "去VIP去看看残条", "隐藏「VIP去看看」残留条"),
                     row(Settings.KEY_UI_MINE_TAB_BAR, "去我的页分类栏", "隐藏我的页的分类 tab 栏"),
                     row(Settings.KEY_UI_MINE_EARN, "去我的页赚钱入口", "隐藏我的页的「赚钱」入口"),
+                    row(Settings.KEY_UI_MINE_CARD, "去我的页白卡", "隐藏我的页头像区的白色大卡片底与右上豁口"),
                     row(Settings.KEY_UI_MINE_MEDAL, "去我的页等级勋章", "隐藏等级徽章与「勋章」胶囊"),
                     row(Settings.KEY_UI_MINE_SEARCH, "去我的页搜索图标", "隐藏我的页顶栏的搜索按钮"),
                     row(Settings.KEY_UI_MINE_BADGE, "去我的页顶栏红点", "隐藏信息中心与设置图标上的红点角标"),

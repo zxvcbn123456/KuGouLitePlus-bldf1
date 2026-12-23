@@ -4,6 +4,24 @@
 
 ---
 
+## v1.3.6 · 我的页头部对齐 + 发现页空区块 id 修正（2026-12-23）
+
+### 我的页（对齐 KuGouLiteModule v1.5.1 的头部处理）
+| 规则 | 5.3.4 id | 语义名 |
+|---|---|---|
+| 我的页白卡底（新，KEY_UI_MINE_CARD） | `ivb` | userMainLayout_bg_wrapper（HomeCardConstraintLayout，带右上豁口白卡） |
+| 我的页福利入口（并入） | `ivc` | userMainLayout_func_content（那一行 60dp 容器，只藏 iwg 会留 60dp 空白） |
+| 我的页一年卡（新） | `ixp` / `ixq` / `ixr` | user_invite_friend_new_ui_container / win_vip / win_vip_new |
+
+### 发现页「去空白区块」失效修复
+`collapseEmptyFeedBlock / collapseEmptyFeedBlockFast / scan` 里写死的 5.3.1 feed 列表 id `b7g`
+在 5.3.4 已换名 → `b85`（discovery_recycler_view，layout kg_discovery_fragment）。
+新增 `FEED_RECYCLER_IDS = [b85, b7g]` + `isFeedRecycler()` / `findFeedRecycler()`，三处入口全部改走它。
+效果：① 空区块重新能被识别收缩；② 被「搜索推广卡片」藏掉的 DiscoveryTmeAdsView（986x370）所在 item
+变成无内容 item 后被收成 1px（此前 item 容器仍在占位 → 发现页一大片空白）。
+
+---
+
 ## v1.3.5 · 修 v1.3.4 过签空转（ctx 守卫）(2026-12-23)
 
 **v1.3.4 翻车根因**：v1.3.4 的 `hookGetPackageInfo` 用 `chain.thisObject as? Context` 取 Context 再判开关 ——

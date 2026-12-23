@@ -525,7 +525,15 @@ object UiCleaner {
         // ⭐ R235：「福利与活动」两个入口（isw 整行：iu1 左 iu2 右），用户要求隐藏。
         Rule(Settings.KEY_UI_MINE_WELFARE, "我的页福利入口",
             // 5.3.4: iwg = user_center_task_container（「福利与活动」整卡）
-            listOf(), listOf(), idNames = listOf("iwg")),
+            //        ivc = userMainLayout_func_content（那一行 60dp 的容器，不藏会留空白）
+            listOf(), listOf(), idNames = listOf("iwg", "ivc")),
+        // ⭐ 5.3.4（对齐 KuGouLiteModule v1.5.1 的「我的页头部」处理）：
+        //   ivb = userMainLayout_bg_wrapper  → HomeCardConstraintLayout 白卡底（带右上豁口）
+        //   ixp = user_invite_friend_new_ui_container（一年卡整块）
+        Rule(Settings.KEY_UI_MINE_CARD, "我的页白卡底",
+            listOf(), listOf(), idNames = listOf("ivb")),
+        Rule(Settings.KEY_UI_MINE_WELFARE, "我的页一年卡",
+            listOf(), listOf(), idNames = listOf("ixp", "ixq", "ixr")),
         // 我的页右上角「信息中心/设置」图标的红点（Round 46，真机 dump 实锤）：
         // 信息中心 c67 的红点 = 无 ID FrameLayout → c6_(红点底 ImageView)+ip9(数字
         // TextView)；设置 f5j 的红点 = f5k(15x15 小圆点)。只藏叶子，图标本体保留。
@@ -1797,7 +1805,7 @@ object UiCleaner {
         // ⭐ R302：发现页主列表 → 在**同一次遍历**里顺手处理空区块。
         // 放在 scan 内而不是 safeScan 末尾：scan 在 preDraw 窗口期内每帧都跑，
         // 而 safeScan 末尾那段在冷启动时受 tick 间隔（~1s）影响 ⇒ 空白会闪 30 帧。
-        if (rn == "b7g" && view is ViewGroup) {
+        if (isFeedRecycler(rn) && view is ViewGroup) {
             try { collapseEmptyFeedBlockFast(view, activity) } catch (_: Throwable) {}
         }
         val text = if (view is TextView) extractText(view) else null
@@ -2621,8 +2629,8 @@ object UiCleaner {
                         lastB7gSeekAt = nowP
                         val d = ctxP.window?.decorView
                         if (d != null) {
-                            val found = findOnScreenView(d, "b7g")
-                            if (found is ViewGroup) {
+                            val found = findFeedRecycler(d)
+                            if (found != null) {
                                 rvP = found
                                 b7gCache = found
                             }
@@ -4795,7 +4803,7 @@ object UiCleaner {
             restoreEmptyFeedBlock()
             return
         }
-        val rv = findOnScreenView(decor, "b7g") as? ViewGroup ?: return
+        val rv = findFeedRecycler(decor) ?: return
         collapseEmptyFeedBlockFast(rv, decor.context)
     }
 
@@ -4905,6 +4913,22 @@ object UiCleaner {
             for (i in 0 until v.childCount) {
                 findOnScreenView(v.getChildAt(i), idName)?.let { return it }
             }
+        }
+        return null
+    }
+
+    /**
+     * 发现页 feed RecyclerView：5.3.4 = b85（discovery_recycler_view），5.3.1 = b7g。
+     * 「去空白区块」(KEY_UI_EMPTY_BLOCK) 的入口全部走这里，别再写死 b7g。
+     */
+    private val FEED_RECYCLER_IDS = arrayOf("b85", "b7g")
+
+    private fun isFeedRecycler(rn: String?): Boolean = rn == "b85" || rn == "b7g"
+
+    private fun findFeedRecycler(v: View?): ViewGroup? {
+        for (id in FEED_RECYCLER_IDS) {
+            val f = findOnScreenView(v, id)
+            if (f is ViewGroup) return f
         }
         return null
     }
