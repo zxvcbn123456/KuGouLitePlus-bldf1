@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Outline
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -348,6 +349,19 @@ internal object FloatingTabBar {
         var barClip: Boolean = false
         var barElevation: Float = 0f
 
+        /**
+         * 5.3.4 底栏结构（2026-12-27）：bar(atl) 的 lp 是 ConstraintLayout.LayoutParams，
+         * 胶囊底板是它的兄弟 fm2，底栏根是 fx4。下面这组字段只在 5.3.4 分支用。
+         */
+        var capsule: View? = null
+        var hideRoot: View? = null
+        var capsuleLp: ViewGroup.MarginLayoutParams? = null
+        var capsuleL: Int = Int.MIN_VALUE
+        var capsuleR: Int = Int.MIN_VALUE
+        var capsuleOutline: ViewOutlineProvider? = null
+        var capsuleClip: Boolean = false
+        var capsuleElevation: Float = 0f
+
         /** 我们插入的胶囊填充层（Round 28 起 = 液态玻璃层），以及它当时的宿主 */
         var fillHost: ViewGroup? = null
         var fill: View? = null
@@ -580,6 +594,9 @@ internal object FloatingTabBar {
      */
     private fun geometryBrokenFast(snap: Snapshot): Boolean {
         val bar = snap.bar ?: return true
+        // 5.3.4：胶囊底板 fm2 必须还挂在树上
+        val cap = snap.capsule
+        if (cap != null && cap.parent == null) return true
         // appliedHeight<=0 表示我们不接管本体高度（5.3.1 只画居中胶囊轮廓），跳过校验
         if (snap.appliedHeight > 0 && bar.height != snap.appliedHeight) return true
         if (snap.fill?.parent !== snap.fillHost) return true
@@ -680,12 +697,27 @@ internal object FloatingTabBar {
             snap.fill?.let { f -> (f.parent as? ViewGroup)?.removeView(f) }
             // Round 45：移除实色兜底层
             snap.fallback?.let { f -> (f.parent as? ViewGroup)?.removeView(f) }
+            // 5.3.4：还原本体胶囊底板（fm2）的边距 / 轮廓 / 阴影
+            snap.capsule?.let { c ->
+                snap.capsuleLp?.let { m ->
+                    if (snap.capsuleL != Int.MIN_VALUE) {
+                        m.leftMargin = snap.capsuleL
+                        m.rightMargin = snap.capsuleR
+                        c.layoutParams = m
+                    }
+                }
+                c.outlineProvider = snap.capsuleOutline
+                c.clipToOutline = snap.capsuleClip
+                c.elevation = snap.capsuleElevation
+                c.invalidateOutline()
+                c.requestLayout()
+            }
             val bar = snap.bar
             if (bar != null) {
                 // Round 45：push 页隐藏中的话把胶囊点亮回来
                 if (overlayHidden) {
                     overlayHidden = false
-                    bar.visibility = View.VISIBLE
+                    (snap.hideRoot ?: bar).visibility = View.VISIBLE
                 }
                 snap.barLp?.let { bar.layoutParams = it }
                 bar.outlineProvider = snap.barOutline
@@ -856,6 +888,12 @@ internal object FloatingTabBar {
     }
 
     private fun applyTo(bar: View, decor: View, activity: Activity) {
+        // 5.3.4：底栏根是 ConstraintLayout（fx4），bar(atl) 的 lp 不是 FrameLayout 的 ⇒ 老路径直接放弃，
+        // 走 5.3.4 专用适配（胶囊底板 = 兄弟 fm2）。
+        if (bar.layoutParams !is FrameLayout.LayoutParams) {
+            applyTo534(bar, decor, activity)
+            return
+        }
         // ⭐⭐ R338：fv5 被宿主从树上摘掉（原生二级页"没有底栏"的实现机制就是直接
         // removeView；玻璃关闭触发 rescan/restore 后也可能停在摘出状态）。
         // 摘掉后 findViewById 找不到它 ⇒ 死局。发现 parent==null 就放回原位。
@@ -1100,6 +1138,188 @@ internal object FloatingTabBar {
             applied = false
             log { "改造失败: ${t.javaClass.simpleName}: ${t.message}" }
         }
+    }
+
+    /**
+     * 5.3.4 底栏结构适配（2026-12-27，让液态玻璃胶囊画出来）。
+     *
+     * 5.3.4 的底栏根是 `fx4`（ConstraintLayout，layout_gravity=bottom）：
+     * ```
+     * fx4 ConstraintLayout
+     *  ├ fm2 FrameLayout 90dp（marginTop 10dp）          ← ★ 胶囊底板
+     *  │   └ fm1 HnVisualEffectLayout (match_parent)
+     *  │       └ fm3 View（实心底 @color/skin_main_bg_v5）
+     *  ├ flv Space 16dp / fm4 View 16dp（底部余量）
+     *  ├ atl FrameLayout（0dp×0dp，四边约束到 fm2）      ← tab 区（= locate 的 bar）
+     *  │   ├ atm 发现（atn 图标 + ato 文字）
+     *  │   └ atp 我的（atq / atr + 角标）
+     *  └ fly RelativeLayout 52dp（marginTop 5dp）         ← 播放球
+     * ```
+     * 5.3.1 那套（bar=fv5 是 FrameLayout 子）在这里不成立：bar(atl) 的 lp 是
+     * ConstraintLayout.LayoutParams ⇒ 老 applyTo 直接 return，玻璃胶囊整个画不出来。
+     * 这里改为：内缩胶囊底板 fm2 左右 16dp → outline 画 62dp 半高胶囊 → 隐藏
+     * fm1/fm3 实心底 → 把 LiquidGlass 挂进 fm2（MATCH_PARENT × 62dp）当填充层。
+     * 显隐目标换成底栏根 fx4（藏 atl 只藏 tab，胶囊还在）。
+     */
+    private fun applyTo534(bar: View, decor: View, activity: Activity) {
+        val fx4 = bar.parent as? ViewGroup
+        if (fx4 == null) {
+            log { "5.3.4: bar(atl) 无父容器，放弃" }
+            return
+        }
+        val capsule = decor.findViewById<View>(idOf(activity, "fm2"))
+        if (capsule == null || capsule !is ViewGroup || capsule.parent !== fx4) {
+            log { "5.3.4: 找不到胶囊底板 fm2（或不在 fx4 下），放弃" }
+            return
+        }
+        val lp534 = capsule.layoutParams
+        val mlp = lp534 as? ViewGroup.MarginLayoutParams
+        if (mlp == null) {
+            log { "5.3.4: fm2 的 lp 不是 MarginLayoutParams，放弃" }
+            return
+        }
+        val density = activity.resources.displayMetrics.density
+        val side = (SIDE_MARGIN_DP * density).toInt()
+        val capsuleH = (CAPSULE_HEIGHT_DP * density).toInt()
+        val radius = capsuleH / 2f
+        val isDark = (activity.resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+        try {
+            val snap = snapshot?.takeIf { it.bar === bar } ?: Snapshot().also { s ->
+                s.bar = bar
+                s.barOutline = bar.outlineProvider
+                s.barClip = bar.clipToOutline
+                s.barElevation = bar.elevation
+                s.hideRoot = fx4
+                s.capsule = capsule
+                s.capsuleLp = mlp
+                s.capsuleL = mlp.leftMargin
+                s.capsuleR = mlp.rightMargin
+                s.capsuleOutline = capsule.outlineProvider
+                s.capsuleClip = capsule.clipToOutline
+                s.capsuleElevation = capsule.elevation
+            }
+            if (snap.capsule == null) {
+                snap.capsule = capsule
+                snap.hideRoot = fx4
+            }
+
+            // ---- ① 胶囊几何：fm2 左右内缩 16dp（atl / fly 都约束到 fm2，自动跟随）----
+            if (mlp.leftMargin != side || mlp.rightMargin != side) {
+                mlp.leftMargin = side
+                mlp.rightMargin = side
+                capsule.layoutParams = lp534
+            }
+
+            // ---- ② 胶囊轮廓：62dp 半高圆角（顶对齐，与 5.3.1 同款），阴影挂 fm2 ----
+            capsule.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, capsuleH, radius)
+                }
+            }
+            capsule.clipToOutline = false
+            capsule.elevation = ELEVATION_DP * density
+            capsule.invalidateOutline()
+
+            // ---- ③ 关掉宿主实心底：fm1(HnVisualEffectLayout) + fm3(实心 View) ----
+            if (snap.hiddenFill.isEmpty()) {
+                for (name in arrayOf("fm1", "fm3")) {
+                    val v = capsule.findViewById<View>(idOf(activity, name)) ?: continue
+                    snap.hiddenFill += v to v.visibility
+                }
+            }
+            for ((v, _) in snap.hiddenFill) {
+                if (v.visibility != View.INVISIBLE) v.visibility = View.INVISIBLE
+            }
+
+            if (snap.clearedBg.isEmpty()) {
+                if (bar.background != null) snap.clearedBg += bar to bar.background
+                for (name in arrayOf("atm", "atp", "fx4")) {
+                    val v = if (name == "fx4") fx4
+                            else decor.findViewById<View>(idOf(activity, name)) ?: continue
+                    if (v === bar) continue
+                    if (v.background != null) snap.clearedBg += v to v.background
+                }
+            }
+            for ((v, _) in snap.clearedBg) v.background = null
+
+            // ---- ④ 内容流到胶囊背后（同 5.3.1：unclip + 沉浸列表 paddingBottom 收缩）----
+            val contentRoot = locateContentRoot(bar, decor)
+            if (contentRoot != null) unclipContentPadding(contentRoot, snap)
+
+            // ---- ⑤ 玻璃：挂进 fm2（MATCH_PARENT × 62dp，画在 fm1 之上）----
+            val glassOn = Settings.isFeature(activity, Settings.KEY_UI_LIQUID_GLASS)
+            if (glassOn && contentRoot != null) {
+                removeFallbackFill(snap)
+                val cfg = buildGlassConfig(density, radius, isDark)
+                val existing = snap.fill as? LiquidGlass
+                if (existing != null) {
+                    existing.config.copyFrom(cfg)
+                    existing.updateParameters()
+                } else {
+                    snap.fill = LiquidGlass(activity, cfg)
+                }
+                val glass = snap.fill as LiquidGlass
+                if (glass.parent !== capsule) {
+                    (glass.parent as? ViewGroup)?.removeView(glass)
+                    capsule.addView(
+                        glass,
+                        capsule.childCount,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            capsuleH,
+                        ),
+                    )
+                }
+                glass.init(contentRoot)
+                snap.fillHost = capsule
+            } else {
+                snap.fill?.let { f -> (f.parent as? ViewGroup)?.removeView(f) }
+                snap.fill = null
+                snap.fillHost = null
+                attachFallbackFill534(snap, capsule, activity, capsuleH)
+            }
+
+            snap.appliedHeight = 0
+            snap.activityRef = WeakReference(activity)
+            snap.decorRef = WeakReference(decor)
+            snap.applyCount++
+            snapshot = snap
+            applied = true
+            capsule.requestLayout()
+            attachHealWatch(decor)
+
+            log(always = snap.applyCount <= 1) {
+                "5.3.4 胶囊改造 side=${side}px h=${capsuleH}px capsule=${capsule.width}x${capsule.height}" +
+                    " glass=${if (snap.fillHost != null) "ok" else if (!glassOn) "off" else "缺失"}" +
+                    " fallback=${if (snap.fallback != null) "on" else "-"}" +
+                    " root=${contentRoot?.javaClass?.simpleName ?: "-"}" +
+                    " hideBg=${snap.hiddenFill.size}/${snap.clearedBg.size}" +
+                    " unclip=${snap.unclipped.size} padClr=${snap.paddedBottom.size} dark=$isDark" +
+                    if (snap.applyCount > 1) " 第${snap.applyCount}次" else ""
+            }
+        } catch (t: Throwable) {
+            applied = false
+            log { "5.3.4 改造失败: ${t.javaClass.simpleName}: ${t.message}" }
+        }
+    }
+
+    /** 5.3.4 的实色兜底层：圆角矩形（胶囊形），挂在 fm2 内 62dp 高 */
+    private fun attachFallbackFill534(snap: Snapshot, host: ViewGroup, activity: Activity, h: Int) {
+        var v = snap.fallback
+        if (v == null || v.parent !== host) {
+            (v?.parent as? ViewGroup)?.removeView(v)
+            v = View(activity)
+            snap.fallback = v
+            snap.fallbackHost = host
+            host.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h))
+        }
+        val d = GradientDrawable()
+        d.shape = GradientDrawable.RECTANGLE
+        d.cornerRadius = h / 2f
+        d.setColor(fallbackColor(snap, activity))
+        v.background = d
     }
 
     // ===== 实色兜底层（Round 45，文件头 ⑪）=====
@@ -1397,6 +1617,8 @@ internal object FloatingTabBar {
 
     private fun updateOverlayHidden(snap: Snapshot) {
         val bar = snap.bar ?: return
+        // 5.3.4：隐藏目标 = 整个底栏根 fx4（只藏 atl 的话胶囊 fm2 和播放球 fly 还在）
+        val visTarget: View = snap.hideRoot ?: bar
         // ⭐⭐ R326：5.3.1 里 FragmentStackView 的 id `ajd` **已不存在**（dump 实测），
         // 所以 findFragmentStack 永远返回 null ⇒ 原来 `?: return` 让整段逻辑从未执行
         // （这也是之前所有改动"日志里什么都没有"的原因）。
@@ -1449,7 +1671,7 @@ internal object FloatingTabBar {
                     reattachWheel(snap)
                     ModuleLog.log("R400 播放页：已收回转盘")
                 }
-                if (bar.visibility != View.INVISIBLE) bar.visibility = View.INVISIBLE
+                if (visTarget.visibility != View.INVISIBLE) visTarget.visibility = View.INVISIBLE
             } catch (_: Throwable) {}
             return
         }
@@ -1473,7 +1695,7 @@ internal object FloatingTabBar {
             if (detachedWheel != null) reattachWheel(snap)
             lastTopRef = null
             // ⭐ R326：回到主页必须把本体点亮 —— 二级页时它被设成 INVISIBLE 了。
-            if (bar.visibility != View.VISIBLE) bar.visibility = View.VISIBLE
+            if (visTarget.visibility != View.VISIBLE) visTarget.visibility = View.VISIBLE
             // R398：非播放页恢复底栏点击拦截（R92 原语义）
             try { if (!bar.isClickable) bar.isClickable = true } catch (_: Throwable) {}
             try {
@@ -1493,7 +1715,7 @@ internal object FloatingTabBar {
         // stack 可能为 null（5.3.1 的 ajd 不存在）⇒ 跳过栈顶判定，直接按 cover 处理。
         val top = stack?.let { topPushContainer(it) }
         if (stack != null && top === lastTopRef?.get() && detachedWheel != null) {
-            if (bar.visibility != View.INVISIBLE) bar.visibility = View.INVISIBLE
+            if (visTarget.visibility != View.INVISIBLE) visTarget.visibility = View.INVISIBLE
             return
         }
         val topName = top?.javaClass?.simpleName ?: "?"
@@ -1589,7 +1811,7 @@ internal object FloatingTabBar {
             // R362 当时把 R326 的 `bar.visibility = INVISIBLE` 整行删掉了，
             // 导致二级页底部胶囊残留（真机截图确认：只剩圆盘、胶囊白条还在）。
             // 藏 bar 自身绝不可能黑屏（它是 1124x270 的胶囊，不是内容容器）。
-            if (bar.visibility != View.INVISIBLE) bar.visibility = View.INVISIBLE
+            if (visTarget.visibility != View.INVISIBLE) visTarget.visibility = View.INVISIBLE
         } catch (_: Throwable) {}
         if (lastOverlayLog != "hidden") {
             lastOverlayLog = "hidden"

@@ -4,6 +4,34 @@
 
 ---
 
+## v1.3.13 · 5.3.4 液态玻璃胶囊画出来（2026-12-27）
+
+用户：玻璃胶囊画出来。
+
+根因：5.3.4 的底栏结构换了（根是 ConstraintLayout `fx4`）——
+
+```
+fx4 ConstraintLayout
+ ├ fm2 FrameLayout 90dp（marginTop 10dp）        ← 胶囊底板（fm1 → fm3 实心底）
+ ├ atl FrameLayout（0dp×0dp，约束到 fm2）        ← tab 区（= locate 的 bar）
+ └ fly RelativeLayout 52dp                      ← 播放球
+```
+
+`FloatingTabBar.applyTo` 开头 `if (lp !is FrameLayout.LayoutParams) return`：5.3.4 的
+bar(atl) 的 lp 是 `ConstraintLayout.LayoutParams` ⇒ 整个改造直接 return，胶囊/玻璃都没画。
+
+新增 `applyTo534()`（`FloatingTabBar.kt`）：
+
+- 胶囊几何：`fm2` 左右内缩 16dp（`atl` / `fly` 都约束到 fm2，自动跟随）
+- 胶囊轮廓：outline 画 62dp 半高圆角（顶对齐），阴影挂 fm2（elevation 6dp）
+- 清底：`fm1`（HnVisualEffectLayout）+ `fm3`（实心 View）置 INVISIBLE；`atl/atm/atp/fx4` background 清空
+- 玻璃：`LiquidGlass` 挂进 `fm2`（MATCH_PARENT × 62dp，cornerRadius 31dp），录 `MainContainerLayout`
+- 显隐目标换成底栏根 `fx4`（藏 atl 只藏 tab，胶囊还在）
+- 玻璃关/找不到内容根时挂圆角实色兜底（GradientDrawable 半高圆角）
+- restore 还原 fm2 的边距 / 轮廓 / 阴影
+
+---
+
 ## v1.3.12 · 去「免」字入口改走源头（ListenFreeEntry），不留容器（2026-12-23）
 
 用户：发现页「免」字没了但外面的容器（白圆底）还在。
