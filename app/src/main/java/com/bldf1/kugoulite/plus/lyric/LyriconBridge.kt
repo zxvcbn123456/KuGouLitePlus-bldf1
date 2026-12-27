@@ -15,6 +15,9 @@ import io.github.proify.lyricon.provider.LyriconFactory
 import io.github.proify.lyricon.provider.LyriconProvider
 import java.io.File
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 词幕（Lyricon）歌词提供器。
@@ -29,6 +32,12 @@ import java.security.MessageDigest
  * ⚠️ **只在 `.support` 进程工作**：实测 `dumpsys media_session` 里
  * `KugouPlaybackService` 的 ownerPid 就是 `com.kugou.android.lite.support`，
  * 主进程里根本没有 MediaSession 实例，装上去也不会被调用。
+ *
+ * 2026-12-27（5.3.4 适配）：
+ * - 5.3.4 的播放会话走 `android.support.v4.media.session.MediaSessionCompat`（support v4）
+ *   —— 它内部仍会调用 framework 的 MediaSession，但为了不依赖那一层的实现细节，
+ *   **同时 hook MediaSessionCompat.setMetadata / setPlaybackState**（双通道）。
+ * - 日志同时写 `/storage/emulated/0/Download/KuGouLyric.log`（用户可直接看，排查用）。
  */
 internal object LyriconBridge {
 
@@ -42,8 +51,15 @@ internal object LyriconBridge {
     /** 开关轮询节流：面板在主进程写、这里在 .support 读，靠这个把改动带过来 */
     private const val RECONCILE_THROTTLE_MS = 3_000L
 
+    /** 诊断日志（用户可见） */
+    private const val DLOG_PATH = "/storage/emulated/0/Download/KuGouLyric.log"
+    private const val DLOG_MAX = 256L * 1024L
+
     @Volatile
     private var installed = false
+
+    @Volatile
+    private var compatInstalled = false
 
     private var appCtx: Context? = null
     private var provider: LyriconProvider? = null
@@ -57,6 +73,18 @@ internal object LyriconBridge {
 
     /** 记录「已经试过但没找到」的签名，避免同一首歌反复扫目录 */
     private val missed = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** 诊断日志：ModuleLog + /sdcard/Download/KuGouLyric.log */
+    private fun dlog(msg: String) {
+        ModuleLog.log("词幕歌词: $msg")
+        try {
+            val f = File(DLOG_PATH)
+            if (f.length() > DLOG_MAX) f.delete()
+            val ts = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
+            f.appendText("$ts $msg\n")
+        } catch (_: Throwable) {
+        }
+    }
 
     // ==================== 安装 ====================
 
@@ -72,6 +100,7 @@ internal object LyriconBridge {
             return
         }
         installed = true
+        dlog("安装钩子 进程=$processName")
 
         try {
             val cls = Class.forName("android.media.session.MediaSession", false, classLoader)
@@ -98,9 +127,61 @@ internal object LyriconBridge {
                     result
                 }
 
-            ModuleLog.log("词幕歌词: MediaSession 钩子已安装 ($processName)")
+            dlog("MediaSession 钩子已安装 ($processName)")
         } catch (t: Throwable) {
-            ModuleLog.log("词幕歌词: 钩子安装失败 ${t.javaClass.simpleName}: ${t.message}")
+            dlog("MediaSession 钩子安装失败 ${t.javaClass.simpleName}: ${t.message}")
+        }
+
+        // 5.3.4：同时 hook support-v4 的 MediaSessionCompat（双通道，防 framework 层不触发）
+        hookCompat(module, classLoader)
+    }
+
+    private fun hookCompat(module: XposedModule, classLoader: ClassLoader) {
+        if (compatInstalled) return
+        // 5.3.4 用 android.support.v4.*；有些版本会切成 androidx.media.* —— 两套都试
+        for (pkg in arrayOf("android.support.v4.media", "androidx.media")) {
+            if (hookCompatOne(module, classLoader, pkg)) return
+        }
+        dlog("MediaSessionCompat 钩子失败：两套包名都没找到")
+    }
+
+    private fun hookCompatOne(module: XposedModule, classLoader: ClassLoader, pkg: String): Boolean {
+        try {
+            val cls = Class.forName(
+                "$pkg.session.MediaSessionCompat", false, classLoader
+            )
+            val mmCls = Class.forName(
+                "$pkg.MediaMetadataCompat", false, classLoader
+            )
+            val psCls = Class.forName(
+                "$pkg.session.PlaybackStateCompat", false, classLoader
+            )
+            module.hook(cls.getDeclaredMethod("setMetadata", mmCls))
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    val result = chain.proceed()
+                    try {
+                        onCompatMetadata(chain.getArg(0))
+                    } catch (_: Throwable) {
+                    }
+                    result
+                }
+            module.hook(cls.getDeclaredMethod("setPlaybackState", psCls))
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept { chain ->
+                    val result = chain.proceed()
+                    try {
+                        onCompatPlaybackState(chain.getArg(0))
+                    } catch (_: Throwable) {
+                    }
+                    result
+                }
+            compatInstalled = true
+            dlog("MediaSessionCompat 钩子已安装 ($pkg)")
+            return true
+        } catch (t: Throwable) {
+            dlog("MediaSessionCompat 钩子尝试失败($pkg) ${t.javaClass.simpleName}: ${t.message}")
+            return false
         }
     }
 
@@ -114,7 +195,12 @@ internal object LyriconBridge {
         if (!installed) return
         appCtx = context
         val ok = reconcile(force = true)
-        ModuleLog.log("词幕歌词: 初始化完成，注册=${if (ok) "ok" else "跳过"}")
+        val pn = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            Application.getProcessName()
+        } else {
+            context.applicationInfo.processName ?: ""
+        }
+        dlog("初始化完成，注册=${if (ok) "ok" else "跳过"} 进程=$pn")
     }
 
     /**
@@ -161,13 +247,13 @@ internal object LyriconBridge {
             p.autoSync = true
             val ok = p.register()
             provider = p
-            ModuleLog.log(
-                "词幕歌词: 提供器注册${if (ok) "已发起" else "未被接受"}" +
+            dlog(
+                "提供器注册${if (ok) "已发起" else "未被接受"}" +
                     " (player=${ctx.packageName})"
             )
             ok
         } catch (t: Throwable) {
-            ModuleLog.log("词幕歌词: 创建提供器失败 ${t.javaClass.simpleName}: ${t.message}")
+            dlog("创建提供器失败 ${t.javaClass.simpleName}: ${t.message}")
             false
         }
     }
@@ -178,7 +264,7 @@ internal object LyriconBridge {
         try {
             p.unregister()
             p.destroy()
-            ModuleLog.log("词幕歌词: 提供器已注销（开关关闭）")
+            dlog("提供器已注销（开关关闭）")
         } catch (_: Throwable) {
         }
     }
@@ -192,13 +278,74 @@ internal object LyriconBridge {
         provider?.player?.setPlaybackState(state)
     }
 
+    /** 5.3.4：MediaSessionCompat.setPlaybackState(PlaybackStateCompat) → framework PlaybackState */
+    private fun onCompatPlaybackState(stateCompat: Any?) {
+        if (stateCompat == null) return
+        if (!reconcile()) return
+        try {
+            val c = stateCompat.javaClass
+            val state = (c.getMethod("getState").invoke(stateCompat) as? Int) ?: 0
+            val pos = (c.getMethod("getPosition").invoke(stateCompat) as? Long) ?: 0L
+            val speed = (c.getMethod("getPlaybackSpeed").invoke(stateCompat) as? Float) ?: 0f
+            val updateTime = (c.getMethod("getLastPositionUpdateTime").invoke(stateCompat) as? Long) ?: 0L
+            val pb = PlaybackState.Builder()
+                .setState(state, pos, speed, updateTime)
+                .build()
+            provider?.player?.setPlaybackState(pb)
+        } catch (t: Throwable) {
+            dlog("compat state 转换失败 ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
     private fun onMetadata(metadata: MediaMetadata?) {
         if (metadata == null) return
         val title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
         val artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
         val album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM)
         val id = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)
+        var duration = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)
+        if (duration < 0) duration = 0
+        handleMetadata(id, title, artist, album, duration)
+    }
+
+    /** 5.3.4：从 MediaMetadataCompat 取字段（getDescription / getString / getLong） */
+    private fun onCompatMetadata(mm: Any?) {
+        if (mm == null) return
+        try {
+            val c = mm.javaClass
+            val desc = runCatching { c.getMethod("getDescription").invoke(mm) }.getOrNull()
+            var title: String? = null
+            var artist: String? = null
+            var id: String? = null
+            if (desc != null) {
+                val dc = desc.javaClass
+                title = (runCatching { dc.getMethod("getTitle").invoke(desc) }.getOrNull() as? CharSequence)?.toString()
+                artist = (runCatching { dc.getMethod("getSubtitle").invoke(desc) }.getOrNull() as? CharSequence)?.toString()
+                id = runCatching { dc.getMethod("getMediaId").invoke(desc) }.getOrNull() as? String
+            }
+            val gs = c.getMethod("getString", String::class.java)
+            val gl = c.getMethod("getLong", String::class.java)
+            if (title.isNullOrBlank()) title = runCatching { gs.invoke(mm, "android.media.metadata.TITLE") }.getOrNull() as? String
+            if (artist.isNullOrBlank()) artist = runCatching { gs.invoke(mm, "android.media.metadata.ARTIST") }.getOrNull() as? String
+            val album = runCatching { gs.invoke(mm, "android.media.metadata.ALBUM") }.getOrNull() as? String
+            if (id.isNullOrBlank()) id = runCatching { gs.invoke(mm, "android.media.metadata.MEDIA_ID") }.getOrNull() as? String
+            var duration = (runCatching { gl.invoke(mm, "android.media.metadata.DURATION") }.getOrNull() as? Long) ?: 0L
+            if (duration < 0) duration = 0
+            handleMetadata(id, title, artist, album, duration)
+        } catch (t: Throwable) {
+            dlog("compat metadata 解析失败 ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun handleMetadata(
+        id: String?,
+        title: String?,
+        artist: String?,
+        album: String?,
+        durationIn: Long,
+    ) {
         if (title.isNullOrBlank()) return
+        val duration = if (durationIn < 0) 0L else durationIn
 
         val signature = signatureOf(id, title, artist, album)
         if (signature == lastSignature) return
@@ -208,8 +355,7 @@ internal object LyriconBridge {
         if (!reconcile()) return
         val player = provider?.player ?: return
 
-        var duration = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)
-        if (duration < 0) duration = 0
+        dlog("换歌: $artist - $title (id=$id dur=$duration)")
 
         // 先发一份「没有歌词」的歌曲信息：立刻清掉上一首的残留歌词，标题也换成新歌
         runCatching { player.setSong(Song(id, title, artist, duration, null, null)) }
@@ -244,7 +390,7 @@ internal object LyriconBridge {
 
         if (file == null) {
             if (missed.add(signature)) {
-                ModuleLog.log("词幕歌词: 未找到本地歌词「$artist - $title」（重试 $attempt 次）")
+                dlog("未找到本地歌词「$artist - $title」（重试 $attempt 次）")
             }
             return
         }
@@ -254,13 +400,13 @@ internal object LyriconBridge {
             val plain = KrcDecryptor.decrypt(bytes)
             KrcParser.parse(plain)
         } catch (t: Throwable) {
-            ModuleLog.log("词幕歌词: 解析失败 ${t.javaClass.simpleName}: ${t.message}")
+            dlog("解析失败 ${t.javaClass.simpleName}: ${t.message}")
             emptyList()
         }
 
         if (lines.isEmpty()) {
             if (missed.add(signature)) {
-                ModuleLog.log("词幕歌词: ${file.name} 解密/解析为空")
+                dlog("${file.name} 解密/解析为空")
             }
             return
         }
@@ -283,9 +429,7 @@ internal object LyriconBridge {
 
         val worded = lines.count { !it.words.isNullOrEmpty() }
         val trans = lines.count { !it.translation.isNullOrBlank() }
-        ModuleLog.log(
-            "词幕歌词: 已投递 ${file.name}｜${lines.size} 行（逐字 $worded、翻译 $trans）｜发送=$ok"
-        )
+        dlog("已投递 ${file.name}｜${lines.size} 行（逐字 $worded、翻译 $trans）｜发送=$ok")
     }
 
     private fun handler(): Handler {

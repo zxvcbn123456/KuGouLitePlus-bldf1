@@ -4,6 +4,27 @@
 
 ---
 
+## v1.3.15 · 「提供词幕歌词」5.3.4 适配 + 自诊断（2026-12-27）
+
+用户：提供歌词词幕这个也修复一下。
+
+5.3.4 的播放会话走 `android.support.v4.media.session.MediaSessionCompat`（classes13 `player/e.smali`
+与 classes10 `service/MusicService.smali` 都在调它）——原实现只 hook framework
+`android.media.session.MediaSession.setMetadata/setPlaybackState`，这条链依赖 support 库的
+内部转发；这次做成**双通道**：
+
+- 新增 hook `MediaSessionCompat.setMetadata(MediaMetadataCompat)`（从 getDescription/getString/getLong
+  取 title/artist/album/id/duration）与 `setPlaybackState(PlaybackStateCompat)`（转成 framework
+  PlaybackState 交给词幕）——support 与 androidx 两套包名都试；任一失败不影响另一路
+- `LyricStore` 重写：候选目录从 1 个扩到 8 个（external/kugou/lyrics、kugou、kugou/lyric、lyrics、
+  files/kugou/lyrics、files/lyrics、/sdcard/kugou/lyrics、/sdcard/kugou）+ 对 app 外部目录与
+  filesDir 限深 3 递归扫（5.3.4 的 `GlobalEnv.a()` 会被 Sword 壳代理改写路径，兜住换路径）
+- 匹配策略：`歌手 - 歌名` 前缀 → 去括号前缀 → hasty → 编辑距离 fuzzy → 文件名含歌名
+- 诊断日志：`/storage/emulated/0/Download/KuGouLyric.log`（安装 / 换歌 / 找到的文件 / 投递结果 /
+  失败原因全落盘；紧贴原 ModuleLog 同步写）
+
+---
+
 ## v1.3.14 · 修胶囊盖住底栏（Z 顺序：fm2 的 elevation 把 atl/fly 压到下面）（2026-12-27）
 
 用户：看到挡住底部了，看不清原来的了。
