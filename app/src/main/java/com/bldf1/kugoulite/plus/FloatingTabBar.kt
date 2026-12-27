@@ -362,6 +362,9 @@ internal object FloatingTabBar {
         var capsuleClip: Boolean = false
         var capsuleElevation: Float = 0f
 
+        /** 5.3.4：为压过胶囊的 Z 顺序而被抬高 elevation 的兄弟（tab 区 atl / 播放球 fly）→ 原值 */
+        val raised = ArrayList<Pair<View, Float>>()
+
         /** 我们插入的胶囊填充层（Round 28 起 = 液态玻璃层），以及它当时的宿主 */
         var fillHost: ViewGroup? = null
         var fill: View? = null
@@ -697,6 +700,11 @@ internal object FloatingTabBar {
             snap.fill?.let { f -> (f.parent as? ViewGroup)?.removeView(f) }
             // Round 45：移除实色兜底层
             snap.fallback?.let { f -> (f.parent as? ViewGroup)?.removeView(f) }
+            // 5.3.4：还原被抬高 Z 顺序的兄弟（tab 区 / 播放球）
+            for ((v, e) in snap.raised) {
+                v.elevation = e
+                v.invalidateOutline()
+            }
             // 5.3.4：还原本体胶囊底板（fm2）的边距 / 轮廓 / 阴影
             snap.capsule?.let { c ->
                 snap.capsuleLp?.let { m ->
@@ -1221,6 +1229,20 @@ internal object FloatingTabBar {
             capsule.clipToOutline = false
             capsule.elevation = ELEVATION_DP * density
             capsule.invalidateOutline()
+
+            // ⚠️ 2026-12-27 用户反馈「挡住底部了看不清原来的了」：
+            // fx4（ViewGroup）的子视图按 Z（elevation）排序绘制 —— fm2 给了 6dp 阴影后
+            // 被排到 atl(tab) / fly(播放球) 之后 ⇒ 玻璃整个盖住它们。
+            // 给这两个也抬到 6dp+1（它们没背景，elevation 只影响绘制顺序，不画阴影）。
+            if (snap.raised.isEmpty()) {
+                snap.raised += bar to bar.elevation
+                (fx4.findViewById<View>(idOf(activity, "fly"))
+                    ?: fx4.findViewById(idOf(activity, "flw")))?.let {
+                    snap.raised += it to it.elevation
+                }
+            }
+            val zOrder = ELEVATION_DP * density + 1f
+            for ((v, _) in snap.raised) if (v.elevation != zOrder) v.elevation = zOrder
 
             // ---- ③ 关掉宿主实心底：fm1(HnVisualEffectLayout) + fm3(实心 View) ----
             if (snap.hiddenFill.isEmpty()) {
