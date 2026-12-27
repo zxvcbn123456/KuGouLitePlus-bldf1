@@ -11,6 +11,7 @@ import com.bldf1.kugoulite.plus.Settings
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.proify.lyricon.lyric.model.Song
+import io.github.proify.lyricon.provider.ConnectionListener
 import io.github.proify.lyricon.provider.LyriconFactory
 import io.github.proify.lyricon.provider.LyriconProvider
 import java.io.File
@@ -57,6 +58,14 @@ internal object LyriconBridge {
 
     @Volatile
     private var installed = false
+
+    /** 是否已和词幕中心服务（SystemUI 里）真正连上 —— 连不上说明词幕没装/没启用 */
+    @Volatile
+    private var connected = false
+
+    /** 上次发起注册的时刻（用来判定「这次注册是不是已经等太久没连上」） */
+    @Volatile
+    private var lastRegisterAt = 0L
 
     @Volatile
     private var compatInstalled = false
@@ -188,6 +197,20 @@ internal object LyriconBridge {
     private fun isSupportProcess(name: String): Boolean =
         name.endsWith(":support") || name.endsWith(".support")
 
+    /** 探一下词幕客户端包（Android 11 包可见性可能挡掉 → 只是提示，不作为开关条件） */
+    private fun probeLyriconClient(ctx: Context): String {
+        val pm = ctx.packageManager
+        val names = arrayOf("io.github.proify.lyricon", "io.github.kifranei.lyricon.fork")
+        for (n in names) {
+            try {
+                pm.getPackageInfo(n, 0)
+                return "已装($n)"
+            } catch (_: Throwable) {
+            }
+        }
+        return "未检出（没装，或被 Android 11+ 包可见性挡住）"
+    }
+
     // ==================== 生命周期 ====================
 
     /** 在 Application.onCreate 里调用：拿到 Context，创建并提供歌词 */
@@ -201,6 +224,10 @@ internal object LyriconBridge {
             context.applicationInfo.processName ?: ""
         }
         dlog("初始化完成，注册=${if (ok) "ok" else "跳过"} 进程=$pn")
+        try {
+            dlog("词幕客户端检测: ${probeLyriconClient(context)}")
+        } catch (_: Throwable) {
+        }
     }
 
     /**
@@ -225,9 +252,27 @@ internal object LyriconBridge {
         return false
     }
 
+    /**
+     * 注册提供器 —— 带「连上词幕中心服务才算数」的条件（2026-12-27）：
+     *  - 注册后 4s 内没连上（`onConnectTimeout`）＝ 词幕没装 / 没启用 / 没勾 SystemUI 作用域；
+     *  - 15s 后仍没连上 ⇒ 这次注册作废，重建再试（下次播放回调 / reconcile 时自动重试）；
+     *  - 连上（`onConnected`）后才保持 `provider` 不重建。
+     */
     private fun ensureRegistered(): Boolean {
-        provider?.let { return true }
         val ctx = appCtx ?: return false
+        val now = System.currentTimeMillis()
+        provider?.let { p ->
+            if (connected) return true
+            // 刚注册还在等连接窗口内 → 先别动它
+            if (now - lastRegisterAt < 15_000L) return true
+            dlog("上次注册 15s 内没连上词幕中心服务，重建提供器")
+            try {
+                p.unregister()
+                p.destroy()
+            } catch (_: Throwable) {
+            }
+            provider = null
+        }
         return try {
             val p = LyriconFactory.createProvider(
                 context = ctx,
@@ -245,8 +290,38 @@ internal object LyriconBridge {
             p.player.setDisplayTranslation(true)
             p.player.setDisplayRoma(false)
             p.autoSync = true
+            // 条件监听：连上 = 词幕在跑；4s 超时 = 没有词幕中心服务
+            try {
+                p.service.addConnectionListener(object : ConnectionListener {
+                    override fun onConnected(provider: LyriconProvider) {
+                        connected = true
+                        dlog("已连上词幕中心服务")
+                    }
+
+                    override fun onReconnected(provider: LyriconProvider) {
+                        connected = true
+                        dlog("已重连词幕中心服务")
+                    }
+
+                    override fun onDisconnected(provider: LyriconProvider) {
+                        connected = false
+                        dlog("与词幕中心服务断开")
+                    }
+
+                    override fun onConnectTimeout(provider: LyriconProvider) {
+                        connected = false
+                        dlog(
+                            "4s 内未连上词幕中心服务 —— 词幕未安装 / 未启用 / 未在 LSPosed 勾「系统界面」作用域" +
+                                "（装好后自动重试）"
+                        )
+                    }
+                })
+            } catch (t: Throwable) {
+                dlog("注册连接监听失败 ${t.javaClass.simpleName}: ${t.message}")
+            }
             val ok = p.register()
             provider = p
+            lastRegisterAt = now
             dlog(
                 "提供器注册${if (ok) "已发起" else "未被接受"}" +
                     " (player=${ctx.packageName})"
@@ -261,6 +336,8 @@ internal object LyriconBridge {
     private fun unregister() {
         val p = provider ?: return
         provider = null
+        connected = false
+        lastRegisterAt = 0L
         try {
             p.unregister()
             p.destroy()

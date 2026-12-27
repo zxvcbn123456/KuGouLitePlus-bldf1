@@ -4,6 +4,20 @@
 
 ---
 
+## v1.3.16 · 词幕注册加「连上才算数」条件（2026-12-27）
+
+用户：那你就添加这个条件进模块。
+
+- `ensureRegistered()` 挂 `ConnectionListener`：`onConnected` 才置 connected=true；
+  `onConnectTimeout`（4s）→ 记日志「词幕未安装 / 未启用 / 未在 LSPosed 勾系统界面作用域（装好后自动重试）」；
+- 已注册但 15s 仍未连上 ⇒ 这次注册作废（unregister + destroy），下次播放回调/reconcile 自动重建再试
+  —— 效果：没装词幕时不留一个空注册；装好词幕后自动接上，不用重启酷狗；
+- `onAppCreate` 记一行 `词幕客户端检测`（试 `io.github.proify.lyricon` 与 fork `io.github.kifranei.lyricon.fork`；
+  Android 11+ 包可见性可能挡住，仅作提示不作开关）；
+- 注销时清 connected / lastRegisterAt。
+
+---
+
 ## v1.3.15 · 「提供词幕歌词」5.3.4 适配 + 自诊断（2026-12-27）
 
 用户：提供歌词词幕这个也修复一下。
