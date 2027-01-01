@@ -61,6 +61,13 @@ class MainHook : XposedModule() {
         } catch (_: Throwable) {
             emptySet<String>()
         }
+        // ⭐ v1.4.0 自适应适配层：先建「语义名 → 当前版本 id」表（宿主 R 类反射）
+        try {
+            AutoAdapt.init(classLoader)
+        } catch (t: Throwable) {
+            ModuleLog.log("autoadapt: init 失败: $t")
+        }
+
         // 安装 OkHttp 凭证捕获
         if ("netcapture" !in skipHooks) NetCapture.install(this, classLoader)
 
@@ -124,6 +131,10 @@ class MainHook : XposedModule() {
                         val context = chain.thisObject as Context
                         ModuleLog.init(context)
                         ModuleLog.log("Application.onCreate 触发")
+                        try {
+                            AutoAdapt.reportMisses()
+                        } catch (_: Throwable) {
+                        }
                         // ⭐ R369：LSPatch 环境下 hook Activity.onResume 本身会
                         // 破坏 Fragment 事务（搜索页整页黑屏，实验实锤：
                         // 不装 onResume hook 即正常）⇒ 检测到 LSPatch 时

@@ -251,7 +251,7 @@ internal object FloatingTabBarV2 {
             // ⇒ 只设它们等于没生效，胶囊后面照样透出白色。
             for (bgId in arrayOf("fm3", "fm4", "fm2")) {
                 val bgView = try {
-                    val rid = decor.resources.getIdentifier(bgId, "id", decor.context.packageName)
+                    val rid = AutoAdapt.idOf(decor.resources, decor.context.packageName, bgId)
                     if (rid != 0) decor.findViewById<View>(rid) else null
                 } catch (_: Throwable) { null }
                 if (bgView != null) {
@@ -315,7 +315,7 @@ internal object FloatingTabBarV2 {
     private fun findHostBar(decor: View): View? {
         for (id in BAR_IDS) {
             val v: View? = try {
-                val rid = decor.resources.getIdentifier(id, "id", decor.context.packageName)
+                val rid = AutoAdapt.idOf(decor.resources, decor.context.packageName, id)
                 if (rid != 0) decor.findViewById<View>(rid) else null
             } catch (_: Throwable) {
                 null

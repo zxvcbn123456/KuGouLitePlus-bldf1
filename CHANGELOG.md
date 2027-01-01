@@ -4,6 +4,33 @@
 
 ---
 
+## v1.4.0 · 自适应适配层 AutoAdapt（资源 id 按语义名跨版本解析，2027-01-01）
+
+宿主 5.3.4 → 5.3.5 把底栏整棵资源树换名（`fx4/fm2/fm1/fm3/atl/fly` → `fx9/fm7/fm6/fm8/ath/fm3`），
+旧 id 在 5.3.5 表里还指向**别的控件**（不是 0）⇒ 模块里写死的混淆 id 一升级就静默误伤。
+这次加一层「语义解析」，以后换版本不用逐条改 id。
+
+- 新增 `AutoAdapt.kt`（Kotlin）：
+  - `init(classLoader)`：反射宿主 R 类（`nl.i` 11710 条 + `com.kugou.common.R$id`）建「语义名 → 当前版本 id」表
+    （只收模块真正用到的 65 个语义名）；固定类名一个都解析不到时，扫宿主 `classes*.dex` 的 field_ids 按字段名反查 R 类名再反射
+  - `idOf(res, pkg, legacyName)`：**5.3.4 混淆名 → 语义名 → 当前版本 id**；解析不到才退回 `getIdentifier(legacyName)`
+  - `nameOf(res, id)`：**当前版本 id → 语义名 → 5.3.4 归一化名**；模块里所有 `resourceName(v) == "dl4"` 这类比较
+    比的是同一套 5.3.4 命名空间 ⇒ 5.3.5 起照旧命中
+  - 启动日志（`ModuleLog` → `/data/data/com.kugou.android.lagou.../files/kugou_vip_module.log`）：
+    `autoadapt: 语义 id 表=N 项` / `自检 14/14 全部通过` / `全部语义 id 命中（无 fallback）` / `未命中(走 fallback) |…|`
+- 接入点：
+  - `MainHook`：`onPackageLoaded` 最先调 `AutoAdapt.init(classLoader)`；`Application.onCreate` 里调 `reportMisses()`
+  - `UiCleaner.resourceName` → `AutoAdapt.nameOf`（全部 `resourceName(v) == "xxx"` 比较与 `idRuleMap` 查表自动跨版本）
+  - `UiCleaner.ensureRuleIdInts` / `barTabsPresent` / 播放页 `dt7+elq` 判据 / 书签挂载 hook → `AutoAdapt.idOf`
+  - `FloatingTabBar.idOf` / `resourceName`、`FloatingTabBarV2` 的 `getIdentifier` → 同上
+- 顺手修两处 5.3.4 遗留错 id（白屏自恢复 `autoRecoverBlankDiscover`）：
+  发现 tab 文字 `at0` → `ato`（5.3.4 的 at0 是顶栏反馈按钮）；底栏 tab 容器 `asx` → `atl`（asx 在 5.3.4 已不存在）
+- `ajd` 修正：原 `STACK_ID="ajd"` 注释称 FragmentStackView，但 5.3.4 的 `nl.i` 里 ajd 语义是 `comm_apply_friend_layout`；
+  FragmentStackView 的语义是 `comm_framework_pager`（5.3.4 = ak2 = 0x7f0a06eb）⇒ AutoAdapt 表里按语义改正
+- versionCode 25 / versionName 1.4.0
+
+---
+
 ## v1.3.16 · 词幕注册加「连上才算数」条件（2026-12-27）
 
 用户：那你就添加这个条件进模块。

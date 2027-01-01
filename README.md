@@ -116,6 +116,7 @@ MainHook.handleLoadPackage()
 - **Android 8.1（API 27）及以上**；LSPosed / libxposed API 102（targetSdk 34）
 
 - 目标应用：酷狗概念版 **5.3.4（versionCode 11640）** — v1.3.2 起适配（5.3.4 与 5.3.1~5.3.11 资源 ID 大面积错位，详见 CHANGELOG）
+- **自适应（v1.4.0）**：资源 id 不再写死 5.3.4 的混淆短名 —— `AutoAdapt` 按宿主 `R` 类字段的**语义名**（如 `common_young_bar_bottom_container`、`navigation_bar_clickable_bg_container`）反射出当前版本的 id，再把 id 归一化回 5.3.4 命名空间供所有规则比较。宿主换版本重新编号/改短名时无需逐条改代码；启动日志（`kugou_vip_module.log`）里有 `autoadapt: 语义 id 表=N 项 / 自检 14/14 全部通过 / 全部语义 id 命中（无 fallback）` 可直接确认是否适配成功
 - 已在 HyperOS（Android 16）真机验证；不同分辨率/系统下区域门禁阈值可能需要微调
 
 ## 免责声明

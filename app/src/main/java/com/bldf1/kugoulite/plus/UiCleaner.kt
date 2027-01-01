@@ -1,4 +1,4 @@
-﻿package com.bldf1.kugoulite.plus
+package com.bldf1.kugoulite.plus
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -1227,7 +1227,7 @@ object UiCleaner {
                 if (child != null && child.id != android.view.View.NO_ID &&
                     child.visibility == android.view.View.VISIBLE &&
                     Settings.isFeature(child.context, Settings.KEY_UI_PLAY_BOOKMARK) &&
-                    child.resources.getResourceEntryName(child.id) in BOOKMARK_IDS &&
+                    (AutoAdapt.nameOf(child.resources, child.id) ?: child.resources.getResourceEntryName(child.id)) in BOOKMARK_IDS &&
                     isBookmarkPosition(child)
                 ) {
                     child.visibility = android.view.View.INVISIBLE
@@ -1757,9 +1757,13 @@ object UiCleaner {
                 // Round 50：改走带记忆化的 resourceName——此处原是绕过缓存的直调，
                 // 白屏自恢复虽低频，但与热路径共用一套资源名查表更一致
                 val rn = resourceName(v)
-                if (rn == "at0") { hasDiscoverTab = true; tabView = v.parent as? View }
+                // ⭐ v1.4.0 自适应：用语义归一化名（5.3.4 命名空间）。
+                // 发现 tab 文字 5.3.4 = ato（common_young_bar_discovery_home_indicator），
+                // 底栏 tab 容器 5.3.4 = atl（common_young_bar_bottom_container）。
+                // 旧值 at0/asx 是 5.3.1 的（5.3.4 起 at0 已是顶栏反馈按钮、asx 不存在）。
+                if (rn == "ato") { hasDiscoverTab = true; tabView = v.parent as? View }
                 // 底栏本体（tab 容器）——仅用于兜底计算点击坐标
-                if (rn == "asx") tabBar = v
+                if (rn == "atl") tabBar = v
             }
             if (v is ViewGroup) for (k in 0 until v.childCount) walk(v.getChildAt(k))
         }
@@ -3090,7 +3094,7 @@ object UiCleaner {
             val pkg = decor.context.packageName
             var found = 0
             for (id in arrayOf("ato", "atr")) {
-                val rid = decor.resources.getIdentifier(id, "id", pkg)
+                val rid = AutoAdapt.idOf(decor.resources, pkg, id)
                 if (rid == 0) continue
                 val v = decor.findViewById<View>(rid) ?: continue
                 // ⚠️ 关键：findViewById 能拿到**被隐藏**的 View，
@@ -3152,8 +3156,8 @@ object UiCleaner {
                         var isPlayer = false
                         if (d != null) {
                             try {
-                                val v7 = d.findViewById<View>(d.resources.getIdentifier("dt7", "id", pkg))
-                                val vq = d.findViewById<View>(d.resources.getIdentifier("elq", "id", pkg))
+                                val v7 = d.findViewById<View>(AutoAdapt.idOf(d.resources, pkg, "dt7"))
+                                val vq = d.findViewById<View>(AutoAdapt.idOf(d.resources, pkg, "elq"))
                                 isPlayer = v7 != null && vq != null
                             } catch (_: Throwable) {}
                         }
@@ -3251,7 +3255,8 @@ object UiCleaner {
                 val out = HashSet<Int>(idRuleMap.size * 2)
                 for (n in idRuleMap.keys) {
                     try {
-                        val id = res.getIdentifier(n, "id", pkg)
+                        // ⭐ v1.4.0 自适应：按语义名取当前版本的 id（5.3.4 旧名自动换语义再查）
+                        val id = AutoAdapt.idOf(res, pkg, n)
                         if (id != 0) out.add(id)
                     } catch (_: Throwable) {
                     }
@@ -5231,7 +5236,11 @@ object UiCleaner {
         synchronized(idNameCache) {
             idNameCache.get(id)?.let { return it }
             return try {
-                val n = view.resources.getResourceEntryName(id)
+                // ⭐ v1.4.0 自适应：先问 AutoAdapt（当前版本 id → 语义名 → 5.3.4 归一化名）。
+                // 5.3.5 起短名换了，但语义名没换；返回的仍是 5.3.4 命名空间的名字，
+                // 所有 `resourceName(v) == "dl4"` 这类比较照旧命中。
+                val n = AutoAdapt.nameOf(view.resources, id)
+                    ?: view.resources.getResourceEntryName(id)
                 if (idNameCache.size() < 8192) idNameCache.put(id, n)
                 n
             } catch (_: Exception) {

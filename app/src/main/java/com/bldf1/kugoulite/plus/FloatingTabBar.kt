@@ -1942,8 +1942,9 @@ internal object FloatingTabBar {
 
     private fun idOf(ctx: Context, name: String): Int {
         idCache[name]?.let { return it }
+        // ⭐ v1.4.0 自适应：5.3.4 旧名 → 语义名 → 当前版本 id（5.3.5 起短名全换）
         val id = try {
-            ctx.resources.getIdentifier(name, "id", HOST_PKG)
+            AutoAdapt.idOf(ctx.resources, HOST_PKG, name)
         } catch (_: Throwable) {
             0
         }
@@ -1965,7 +1966,8 @@ internal object FloatingTabBar {
         if (id == View.NO_ID) return null
         synchronized(idNameCache) { idNameCache.get(id)?.let { return it } }
         return try {
-            val n = v.resources.getResourceEntryName(id)
+            // ⭐ v1.4.0 自适应：返回 5.3.4 归一化名（语义名映射），跨版本比较不再失效
+            val n = AutoAdapt.nameOf(v.resources, id) ?: v.resources.getResourceEntryName(id)
             synchronized(idNameCache) { idNameCache.put(id, n) }
             n
         } catch (_: Throwable) {
